@@ -36,7 +36,7 @@
 <body>
 <main>
   <h1>Moonboard speed test</h1>
-  <p class="muted">Version 5. Step 1 of the Moonboard lights project: find out how fast the board can change its lights, so we know how smooth animations can be.</p>
+  <p class="muted">Version 6. Step 1 of the Moonboard lights project: find out how fast the board can change its lights, so we know how smooth animations can be.</p>
 
   <section id="unsupported" class="warn" hidden>
     <h2>This browser can't use Bluetooth</h2>
@@ -58,7 +58,9 @@
     <div class="row">
       <button data-needs-board id="corners">Light corners</button>
       <button data-needs-board id="clear">Clear board</button>
+      <button data-needs-board id="layer">Layer test</button>
     </div>
+    <p class="muted">"Layer test" lights the bottom row green, waits 2 seconds, then sends a separate message for the top row in red. Watch whether the bottom row stays on.</p>
     <p class="muted">"Light corners" should show bottom-left green, the bottom of column B blue and top-right red. Then check that "Clear board" turns them off.</p>
   </section>
 
@@ -177,7 +179,7 @@ function setConnected(on) {
   document.querySelectorAll('[data-needs-board]').forEach((b) => (b.disabled = !on || running));
 }
 
-log(`Page version 5, Bluetooth helper version ${VERSION}`);
+log(`Page version 6, Bluetooth helper version ${VERSION}`);
 if (!Moonboard.isSupported()) $('unsupported').hidden = false;
 setConnected(false);
 
@@ -205,6 +207,20 @@ $('corners').onclick = async () => {
   const text = encodeFrame(f);
   try { await board.sendText(text); log('Sent ' + text); } catch (e) { log('Send failed: ' + e.message); }
 };
+$('layer').onclick = async () => {
+  applySettings();
+  const a = emptyFrame();
+  for (let col = 0; col < COLS; col++) a[col] = GREEN;
+  const b = emptyFrame();
+  for (let col = 0; col < COLS; col++) b[(ROWS - 1) * COLS + col] = RED;
+  try {
+    show(a); await board.sendFrame(a); log('Layer test: sent bottom row');
+    await new Promise((r) => setTimeout(r, 2000));
+    const both = a.map((v, i) => v || b[i]);
+    show(both); await board.sendFrame(b); log('Layer test: sent top row on its own. Is the bottom row still lit?');
+  } catch (e) { log('Layer test failed: ' + e.message); }
+};
+
 $('clear').onclick = async () => {
   show(emptyFrame());
   try { await board.clear(); log('Sent l## (clear)'); } catch (e) { log('Clear failed: ' + e.message); }
