@@ -18,10 +18,17 @@ const state = {
 const SPEED_MS = [500, 400, 320, 250, 200, 160, 130, 100, 80, 65];
 
 // ---------- Log ----------
+// The log is saved on the phone, so it survives a reload after a crash.
+const LOG_KEY = 'moonboard-log';
+try { $('log').textContent = localStorage.getItem(LOG_KEY) || ''; } catch {}
 function log(msg) {
-  const t = new Date().toLocaleTimeString();
-  $('log').textContent = `[${t}] ${msg}\n` + $('log').textContent;
+  const t = new Date().toLocaleString();
+  $('log').textContent = (`[${t}] ${msg}\n` + $('log').textContent).slice(0, 8000);
+  try { localStorage.setItem(LOG_KEY, $('log').textContent); } catch {}
 }
+$('copylog').onclick = async () => {
+  try { await navigator.clipboard.writeText($('log').textContent); log('Log copied'); } catch { log('Copy failed'); }
+};
 
 // ---------- Wall preview ----------
 const cells = [];
@@ -87,6 +94,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function playLoop(run) {
   const next = state.preset.create(state.colour);
+  log(`Playing ${state.preset.name} (speed ${state.speed}, ${$('careful').checked ? 'careful' : 'fast'} sending)`);
   while (state.playing && run === state.run) {
     const started = performance.now();
     const frame = fitFrame(next());
