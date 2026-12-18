@@ -51,6 +51,8 @@ export class Moonboard {
     this.device = null;
     this.rx = null;
     this.chunkSize = 20;
+    this.writeTimeoutMs = 3000;
+    this.isConnected = false;
     this.onDisconnect = () => {};
   }
 
@@ -58,8 +60,9 @@ export class Moonboard {
     return typeof navigator !== 'undefined' && !!navigator.bluetooth;
   }
 
+  // Tracked ourselves: some iPhone Bluetooth browsers don't keep gatt.connected up to date.
   get connected() {
-    return !!(this.device && this.device.gatt && this.device.gatt.connected && this.rx);
+    return this.isConnected && !!this.rx;
   }
 
   get name() {
@@ -72,6 +75,7 @@ export class Moonboard {
       optionalServices: [UART_SERVICE],
     });
     this.device.addEventListener('gattserverdisconnected', () => {
+      this.isConnected = false;
       this.rx = null;
       this.onDisconnect();
     });
@@ -79,10 +83,22 @@ export class Moonboard {
     const service = await server.getPrimaryService(UART_SERVICE);
     this.rx = await service.getCharacteristic(UART_RX);
     this.canWriteFast = !!(this.rx.properties && this.rx.properties.writeWithoutResponse);
+    this.isConnected = true;
   }
 
   disconnect() {
-    if (this.device && this.device.gatt.connected) this.device.gatt.disconnect();
+    try { if (this.device) this.device.gatt.disconnect(); } catch {}
+    this.isConnected = false;
+    this.rx = null;
+  }
+
+  // Give up on a write that never finishes, instead of hanging forever.
+  _withTimeout(promise) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('The board stopped answering (write timed out)')), this.writeTimeoutMs);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
   }
 
   /** Send a text message, split into chunks. Resolves when every chunk is sent. */
@@ -91,13 +107,11 @@ export class Moonboard {
     const bytes = new TextEncoder().encode(text);
     for (let i = 0; i < bytes.length; i += this.chunkSize) {
       const chunk = bytes.slice(i, i + this.chunkSize);
-      if (this.canWriteFast && this.rx.writeValueWithoutResponse) {
-        await this.rx.writeValueWithoutResponse(chunk);
-      } else if (this.rx.writeValueWithResponse) {
-        await this.rx.writeValueWithResponse(chunk);
-      } else {
-        await this.rx.writeValue(chunk);
-      }
+      let write;
+      if (this.canWriteFast && this.rx.writeValueWithoutResponse) write = this.rx.writeValueWithoutResponse(chunk);
+      else if (this.rx.writeValueWithResponse) write = this.rx.writeValueWithResponse(chunk);
+      else write = this.rx.writeValue(chunk);
+      await this._withTimeout(write);
     }
     return bytes.length;
   }

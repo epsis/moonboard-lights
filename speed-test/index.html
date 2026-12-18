@@ -36,7 +36,7 @@
 <body>
 <main>
   <h1>Moonboard speed test</h1>
-  <p class="muted">Step 1 of the Moonboard lights project: find out how fast the board can change its lights, so we know how smooth animations can be.</p>
+  <p class="muted">Version 2. Step 1 of the Moonboard lights project: find out how fast the board can change its lights, so we know how smooth animations can be.</p>
 
   <section id="unsupported" class="warn" hidden>
     <h2>This browser can't use Bluetooth</h2>
@@ -73,7 +73,16 @@
         <option value="128">128 bytes</option>
         <option value="244">244 bytes</option>
       </select>
+      <label for="pause">Pause</label>
+      <select id="pause">
+        <option value="0">none</option>
+        <option value="25">25 ms</option>
+        <option value="50" selected>50 ms</option>
+        <option value="100">100 ms</option>
+        <option value="250">250 ms</option>
+      </select>
     </div>
+    <p class="muted">"Pause" waits between frames so the board isn't overloaded. Start at 50 ms, then try smaller pauses if it copes.</p>
     <div class="row">
       <button data-needs-board data-test="dot">1 hold moving</button>
       <button data-needs-board data-test="row">1 row moving</button>
@@ -88,7 +97,7 @@
   <section>
     <h2>4. Results</h2>
     <table>
-      <thead><tr><th>Test</th><th>Chunk</th><th>Holds</th><th>Bytes</th><th>ms/frame</th><th>fps</th></tr></thead>
+      <thead><tr><th>Test</th><th>Chunk</th><th>Pause</th><th>Holds</th><th>Bytes</th><th>ms/frame</th><th>fps</th></tr></thead>
       <tbody id="results"></tbody>
     </table>
     <p class="muted">After each test, note whether the wall looked smooth, jumpy, or got stuck. Bigger chunks may be faster but could garble messages, so if the wall looks wrong with them, that's a useful result too.</p>
@@ -98,6 +107,7 @@
   <section>
     <h2>Log</h2>
     <pre id="log"></pre>
+    <div class="row" style="margin-top:8px"><button id="copylog">Copy log</button></div>
   </section>
 </main>
 
@@ -143,6 +153,7 @@ board.onDisconnect = () => { running = false; log('Board disconnected'); setConn
 $('connect').onclick = async () => {
   try {
     log('Looking for the board…');
+    board.disconnect();
     await board.connect();
     log(`Connected. Fast writes ${board.canWriteFast ? 'available' : 'not available (using acknowledged writes)'}.`);
     setConnected(true);
@@ -159,13 +170,11 @@ $('corners').onclick = async () => {
   f[(ROWS - 1) * COLS + (COLS - 1)] = RED;
   show(f);
   const text = encodeFrame(f);
-  await board.sendText(text);
-  log('Sent ' + text);
+  try { await board.sendText(text); log('Sent ' + text); } catch (e) { log('Send failed: ' + e.message); }
 };
 $('clear').onclick = async () => {
   show(emptyFrame());
-  await board.clear();
-  log('Sent l## (clear)');
+  try { await board.clear(); log('Sent l## (clear)'); } catch (e) { log('Clear failed: ' + e.message); }
 };
 
 // Frame generators for each test. step counts up from 0.
@@ -199,10 +208,11 @@ const tests = {
 async function runTest(key) {
   const test = tests[key];
   board.chunkSize = Number($('chunk').value);
+  const pause = Number($('pause').value);
   running = true;
   setConnected(true);
   $('stop').disabled = false;
-  log(`Running "${test.name}" with ${board.chunkSize}-byte chunks…`);
+  log(`Running "${test.name}" with ${board.chunkSize}-byte chunks and ${pause} ms pause…`);
 
   const start = performance.now();
   let frames = 0, bytes = 0, holds = 0, step = 0;
@@ -213,15 +223,17 @@ async function runTest(key) {
       show(f);
       bytes = await board.sendFrame(f);
       frames++;
+      if (pause) await new Promise((r) => setTimeout(r, pause));
       const secs = (performance.now() - start) / 1000;
       $('live').textContent = (frames / secs).toFixed(1) + ' fps';
     }
   } catch (e) {
     log('Error during test: ' + e.message);
+    if (/timed out/.test(e.message)) { log('Disconnecting so you can reconnect.'); board.disconnect(); }
   }
   const ms = (performance.now() - start) / Math.max(frames, 1);
   const fps = 1000 / ms;
-  results.push({ test: test.name, chunk: board.chunkSize, holds, bytes, ms: ms.toFixed(0), fps: fps.toFixed(1) });
+  results.push({ test: test.name, chunk: board.chunkSize, pause, holds, bytes, ms: ms.toFixed(0), fps: fps.toFixed(1) });
   const tr = document.createElement('tr');
   for (const v of Object.values(results.at(-1))) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
   $('results').appendChild(tr);
@@ -229,15 +241,22 @@ async function runTest(key) {
 
   running = false;
   $('stop').disabled = true;
+  if (board.connected) {
+    try { await board.clear(); } catch (e) { log('Clear failed: ' + e.message); }
+  }
+  show(emptyFrame());
   setConnected(board.connected);
-  try { await board.clear(); show(emptyFrame()); } catch {}
 }
+
+$('copylog').onclick = async () => {
+  try { await navigator.clipboard.writeText($('log').textContent); log('Log copied'); } catch { log('Copy failed'); }
+};
 
 document.querySelectorAll('[data-test]').forEach((b) => (b.onclick = () => runTest(b.dataset.test)));
 $('stop').onclick = () => { running = false; };
 
 $('copy').onclick = async () => {
-  const text = results.map((r) => `${r.test} | chunk ${r.chunk} | ${r.holds} holds | ${r.bytes} bytes | ${r.ms} ms | ${r.fps} fps`).join('\n');
+  const text = results.map((r) => `${r.test} | chunk ${r.chunk} | pause ${r.pause} ms | ${r.holds} holds | ${r.bytes} bytes | ${r.ms} ms | ${r.fps} fps`).join('\n');
   try { await navigator.clipboard.writeText(text || 'No results yet'); log('Results copied'); }
   catch { log('Copy failed. Results:\n' + text); }
 };
