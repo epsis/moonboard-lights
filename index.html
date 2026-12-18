@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<title>Moonboard Lights</title>
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Moonboard Lights</h1>
+    <p id="status" class="status"><span class="dot"></span><span id="status-text">Not connected</span></p>
+  </div>
+  <button id="connect" class="primary">Connect</button>
+</header>
+
+<main>
+  <div id="unsupported" class="notice" hidden>
+    <b>This browser can't use Bluetooth.</b> On iPhone, open this page in the free
+    <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> browser. On Android, use Chrome.
+    You can still preview patterns here.
+  </div>
+
+  <section class="wall-wrap">
+    <div id="wall" class="wall" aria-label="Preview of the wall"></div>
+    <p class="muted center"><span id="lit">0</span> of 22 holds lit</p>
+  </section>
+
+  <section class="controls">
+    <button id="play" class="play">Play</button>
+    <label class="field">
+      <span>Speed</span>
+      <input id="speed" type="range" min="1" max="10" value="6">
+    </label>
+    <div class="field">
+      <span>Colour</span>
+      <div class="chips" id="colours">
+        <button data-colour="mixed" class="chip on">Mixed</button>
+        <button data-colour="1" class="chip green">Green</button>
+        <button data-colour="2" class="chip blue">Blue</button>
+        <button data-colour="3" class="chip red">Red</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Presets</h2>
+    <div id="presets" class="presets"></div>
+  </section>
+
+  <details class="advanced">
+    <summary>Advanced</summary>
+    <label class="check"><input id="careful" type="checkbox"> Careful sending (slower, try this if the board keeps disconnecting)</label>
+    <p><a href="speed-test/">Speed test page</a></p>
+    <pre id="log"></pre>
+  </details>
+
+  <footer class="muted">
+    Unofficial hobby project, not affiliated with Moon Climbing.
+    The official controller shows green, blue and red, up to 22 holds at a time.
+  </footer>
+</main>
+
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>

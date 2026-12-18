@@ -2,7 +2,22 @@
 
 A phone web app for showing decorative patterns, animations and pixel-art images on a Moonboard's official LED kit over Bluetooth.
 
-Work in progress. Right now it holds a **speed test page** (`speed-test/`) that measures how fast the board can change its lights.
+Work in progress. **Try it: https://epsis.github.io/moonboard-lights/**
+
+- Six animated presets (Sweep, Rain, Sparkle, Snake, Bounce, Spiral) with speed and colour controls.
+- A live preview of the wall, which also works without a board.
+- `speed-test/` holds the page used to measure the board's limits.
+
+## What the official controller can do
+
+Measured on a real board:
+
+- Three colours: green, blue and red.
+- Up to **22 lit holds** (about 100 bytes) per frame. Bigger messages crash the controller.
+- Each message replaces the whole board.
+- Small frames update about 15 times a second.
+
+The app trims every frame to these limits before sending it.
 
 ## Using it
 
@@ -22,7 +37,7 @@ l#S0,P35,E197#
 - Numbers are LED addresses 0 to 197. The strip snakes up column A, down column B, and so on, so the hold in column `c` (0–10) and row `r` (0–17, bottom to top) is `c * 18 + (c even ? r : 17 - r)`.
 - `l##` clears the board.
 
-See `src/moonboard.js`. The protocol details were checked against [Boardsesh](https://github.com/boardsesh/boardsesh)'s Moonboard code (Apache-2.0) and on a real board.
+See `src/moonboard.js`. Presets live in `src/presets.js`, each one a small function that returns the next frame. The protocol details were checked against [Boardsesh](https://github.com/boardsesh/boardsesh)'s Moonboard code (Apache-2.0) and on a real board.
 
 ## Not affiliated
 

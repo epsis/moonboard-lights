@@ -146,7 +146,7 @@
 </main>
 
 <script type="module">
-import { VERSION, Moonboard, COLS, ROWS, GREEN, BLUE, RED, emptyFrame, encodeFrame } from '../src/moonboard.js?v=5';
+import { VERSION, Moonboard, COLS, ROWS, GREEN, BLUE, RED, emptyFrame, encodeFrame } from '../src/moonboard.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const board = new Moonboard();
@@ -290,7 +290,7 @@ async function runTest(key) {
       const f = test.frame(step++);
       holds = f.reduce((n, c) => n + (c ? 1 : 0), 0);
       show(f);
-      bytes = await board.sendFrame(f);
+      bytes = await board.sendFrame(f, true);
       frames++;
       if (pause) await new Promise((r) => setTimeout(r, pause));
       const secs = (performance.now() - start) / 1000;
