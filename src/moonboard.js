@@ -10,6 +10,8 @@
 // Reference: Boardsesh's Moonboard protocol code (Apache-2.0),
 // https://github.com/boardsesh/boardsesh/tree/main/packages/shared/moonboard-ble-protocol
 
+export const VERSION = 5;
+
 export const COLS = 11;
 export const ROWS = 18;
 
