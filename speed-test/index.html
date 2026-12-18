@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonboard speed test</title>
+<style>
+  :root { color-scheme: dark; --bg: #111418; --panel: #1b2027; --line: #2c333d; --text: #e8ecf1; --muted: #9aa4b2;
+          --green: #2ecc71; --blue: #3a8bff; --red: #ff4d4d; --accent: #3a8bff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 4px; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 14px 0; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  button, select { font: inherit; color: var(--text); background: #262d37; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .status { font-weight: 600; }
+  .status.on { color: var(--green); }
+  .board { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; padding: 10px; background: #0b0d10; border-radius: 10px; max-width: 300px; margin: 0 auto; }
+  .board div { aspect-ratio: 1; border-radius: 50%; background: #262b33; }
+  .board .c1 { background: var(--green); } .board .c2 { background: var(--blue); } .board .c3 { background: var(--red); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  .live { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .warn { background: #3a2a10; border-color: #6b4a14; }
+  pre { white-space: pre-wrap; font-size: 12px; color: var(--muted); max-height: 160px; overflow: auto; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Moonboard speed test</h1>
+  <p class="muted">Step 1 of the Moonboard lights project: find out how fast the board can change its lights, so we know how smooth animations can be.</p>
+
+  <section id="unsupported" class="warn" hidden>
+    <h2>This browser can't use Bluetooth</h2>
+    <p>On iPhone, open this page in the free <b>Bluefy</b> browser app. On Android, use Chrome.</p>
+  </section>
+
+  <section>
+    <h2>1. Connect</h2>
+    <div class="row">
+      <button id="connect" class="primary">Connect to board</button>
+      <button id="disconnect" disabled>Disconnect</button>
+    </div>
+    <p>Status: <span id="status" class="status">not connected</span></p>
+    <p class="muted">Close the official Moonboard app first, since the board only talks to one phone at a time.</p>
+  </section>
+
+  <section>
+    <h2>2. Quick check</h2>
+    <div class="row">
+      <button data-needs-board id="corners">Light corners</button>
+      <button data-needs-board id="clear">Clear board</button>
+    </div>
+    <p class="muted">"Light corners" should show bottom-left green, the bottom of column B blue and top-right red. Then check that "Clear board" turns them off.</p>
+  </section>
+
+  <section>
+    <h2>3. Speed tests</h2>
+    <p class="muted">Each test runs for 10 seconds, sending new frames as fast as the board accepts them. Watch the wall while it runs.</p>
+    <div class="row" style="margin-bottom:10px">
+      <label for="chunk">Chunk size</label>
+      <select id="chunk">
+        <option value="20" selected>20 bytes (safe)</option>
+        <option value="64">64 bytes</option>
+        <option value="128">128 bytes</option>
+        <option value="244">244 bytes</option>
+      </select>
+    </div>
+    <div class="row">
+      <button data-needs-board data-test="dot">1 hold moving</button>
+      <button data-needs-board data-test="row">1 row moving</button>
+      <button data-needs-board data-test="half">Half the board</button>
+      <button data-needs-board data-test="full">Whole board</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <p class="live" id="live">– fps</p>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section>
+    <h2>4. Results</h2>
+    <table>
+      <thead><tr><th>Test</th><th>Chunk</th><th>Holds</th><th>Bytes</th><th>ms/frame</th><th>fps</th></tr></thead>
+      <tbody id="results"></tbody>
+    </table>
+    <p class="muted">After each test, note whether the wall looked smooth, jumpy, or got stuck. Bigger chunks may be faster but could garble messages, so if the wall looks wrong with them, that's a useful result too.</p>
+    <div class="row"><button id="copy">Copy results</button></div>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script type="module">
+import { Moonboard, COLS, ROWS, GREEN, BLUE, RED, emptyFrame, encodeFrame } from '../src/moonboard.js';
+
+const $ = (id) => document.getElementById(id);
+const board = new Moonboard();
+let running = false;
+const results = [];
+
+// Build the on-screen board, top row first so it matches the wall.
+const cells = [];
+for (let row = ROWS - 1; row >= 0; row--) {
+  for (let col = 0; col < COLS; col++) {
+    const d = document.createElement('div');
+    $('board').appendChild(d);
+    cells[row * COLS + col] = d;
+  }
+}
+function show(frame) {
+  for (let i = 0; i < frame.length; i++) cells[i].className = frame[i] ? 'c' + frame[i] : '';
+}
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  $('log').textContent = `[${t}] ${msg}\n` + $('log').textContent;
+}
+
+function setConnected(on) {
+  $('status').textContent = on ? `connected to ${board.name || 'board'}` : 'not connected';
+  $('status').classList.toggle('on', on);
+  $('connect').disabled = on;
+  $('disconnect').disabled = !on;
+  document.querySelectorAll('[data-needs-board]').forEach((b) => (b.disabled = !on || running));
+}
+
+if (!Moonboard.isSupported()) $('unsupported').hidden = false;
+setConnected(false);
+
+board.onDisconnect = () => { running = false; log('Board disconnected'); setConnected(false); };
+
+$('connect').onclick = async () => {
+  try {
+    log('Looking for the board…');
+    await board.connect();
+    log(`Connected. Fast writes ${board.canWriteFast ? 'available' : 'not available (using acknowledged writes)'}.`);
+    setConnected(true);
+  } catch (e) {
+    log('Could not connect: ' + e.message);
+  }
+};
+$('disconnect').onclick = () => board.disconnect();
+
+$('corners').onclick = async () => {
+  const f = emptyFrame();
+  f[0 * COLS + 0] = GREEN;
+  f[0 * COLS + 1] = BLUE;
+  f[(ROWS - 1) * COLS + (COLS - 1)] = RED;
+  show(f);
+  const text = encodeFrame(f);
+  await board.sendText(text);
+  log('Sent ' + text);
+};
+$('clear').onclick = async () => {
+  show(emptyFrame());
+  await board.clear();
+  log('Sent l## (clear)');
+};
+
+// Frame generators for each test. step counts up from 0.
+const colours = [GREEN, BLUE, RED];
+const tests = {
+  dot: { name: '1 hold moving', frame(step) {
+    const f = emptyFrame();
+    const i = step % (ROWS * COLS);
+    f[i] = colours[Math.floor(step / (ROWS * COLS)) % 3];
+    return f;
+  } },
+  row: { name: '1 row moving', frame(step) {
+    const f = emptyFrame();
+    const row = step % ROWS;
+    for (let col = 0; col < COLS; col++) f[row * COLS + col] = colours[step % 3];
+    return f;
+  } },
+  half: { name: 'Half the board', frame(step) {
+    const f = emptyFrame();
+    for (let i = 0; i < f.length; i++) if ((i + step) % 2 === 0) f[i] = colours[(Math.floor(i / COLS) + step) % 3];
+    return f;
+  } },
+  full: { name: 'Whole board', frame(step) {
+    const f = emptyFrame();
+    for (let row = 0; row < ROWS; row++)
+      for (let col = 0; col < COLS; col++) f[row * COLS + col] = colours[(row + col + step) % 3];
+    return f;
+  } },
+};
+
+async function runTest(key) {
+  const test = tests[key];
+  board.chunkSize = Number($('chunk').value);
+  running = true;
+  setConnected(true);
+  $('stop').disabled = false;
+  log(`Running "${test.name}" with ${board.chunkSize}-byte chunks…`);
+
+  const start = performance.now();
+  let frames = 0, bytes = 0, holds = 0, step = 0;
+  try {
+    while (running && performance.now() - start < 10000) {
+      const f = test.frame(step++);
+      holds = f.reduce((n, c) => n + (c ? 1 : 0), 0);
+      show(f);
+      bytes = await board.sendFrame(f);
+      frames++;
+      const secs = (performance.now() - start) / 1000;
+      $('live').textContent = (frames / secs).toFixed(1) + ' fps';
+    }
+  } catch (e) {
+    log('Error during test: ' + e.message);
+  }
+  const ms = (performance.now() - start) / Math.max(frames, 1);
+  const fps = 1000 / ms;
+  results.push({ test: test.name, chunk: board.chunkSize, holds, bytes, ms: ms.toFixed(0), fps: fps.toFixed(1) });
+  const tr = document.createElement('tr');
+  for (const v of Object.values(results.at(-1))) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+  $('results').appendChild(tr);
+  log(`Done: ${frames} frames, ${ms.toFixed(0)} ms per frame, ${fps.toFixed(1)} fps`);
+
+  running = false;
+  $('stop').disabled = true;
+  setConnected(board.connected);
+  try { await board.clear(); show(emptyFrame()); } catch {}
+}
+
+document.querySelectorAll('[data-test]').forEach((b) => (b.onclick = () => runTest(b.dataset.test)));
+$('stop').onclick = () => { running = false; };
+
+$('copy').onclick = async () => {
+  const text = results.map((r) => `${r.test} | chunk ${r.chunk} | ${r.holds} holds | ${r.bytes} bytes | ${r.ms} ms | ${r.fps} fps`).join('\n');
+  try { await navigator.clipboard.writeText(text || 'No results yet'); log('Results copied'); }
+  catch { log('Copy failed. Results:\n' + text); }
+};
+</script>
+</body>
+</html>
