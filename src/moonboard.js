@@ -52,6 +52,10 @@ export class Moonboard {
     this.rx = null;
     this.chunkSize = 20;
     this.writeTimeoutMs = 3000;
+    // 'ack': wait for the board to confirm each chunk (slower, safe).
+    // 'fast': don't wait, but pause chunkDelayMs between chunks so the board's buffer can keep up.
+    this.writeMode = 'ack';
+    this.chunkDelayMs = 10;
     this.isConnected = false;
     this.onDisconnect = () => {};
   }
@@ -107,11 +111,13 @@ export class Moonboard {
     const bytes = new TextEncoder().encode(text);
     for (let i = 0; i < bytes.length; i += this.chunkSize) {
       const chunk = bytes.slice(i, i + this.chunkSize);
+      const fast = this.writeMode === 'fast' && this.canWriteFast && this.rx.writeValueWithoutResponse;
       let write;
-      if (this.canWriteFast && this.rx.writeValueWithoutResponse) write = this.rx.writeValueWithoutResponse(chunk);
+      if (fast) write = this.rx.writeValueWithoutResponse(chunk);
       else if (this.rx.writeValueWithResponse) write = this.rx.writeValueWithResponse(chunk);
       else write = this.rx.writeValue(chunk);
       await this._withTimeout(write);
+      if (fast && this.chunkDelayMs) await new Promise((r) => setTimeout(r, this.chunkDelayMs));
     }
     return bytes.length;
   }
