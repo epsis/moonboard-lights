@@ -1,6 +1,6 @@
 // Moonboard Lights: the main app page.
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
-import { PRESETS } from './src/presets.js?v=1';
+import { PRESETS } from './src/presets.js?v=3';
 import { GAMES } from './src/games.js?v=2';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=1';
 
@@ -109,6 +109,7 @@ async function pushFrame(frame) {
 
 async function playLoop(run) {
   const next = state.preset.create(state.colour);
+  state.current = next;
   log(`Playing ${state.preset.name} (speed ${state.speed}, ${$('careful').checked ? 'careful' : 'fast'} sending)`);
   while (state.playing && run === state.run) {
     const started = performance.now();
@@ -158,6 +159,24 @@ document.querySelectorAll('[data-colour]').forEach((b) => {
     state.colour = b.dataset.colour === 'mixed' ? 'mixed' : Number(b.dataset.colour);
     restartIfPlaying();
   };
+});
+
+// ---------- Tap the wall picture (Patterns tab) ----------
+// Interactive presets like Ripple react to where you tap.
+$('wall').addEventListener('pointerdown', (e) => {
+  if (document.body.dataset.tab && document.body.dataset.tab !== 'patterns') return;
+  const i = cells.indexOf(e.target);
+  if (i < 0) return;
+  const col = i % COLS, row = Math.floor(i / COLS);
+  if (!state.playing || !state.preset.interactive) {
+    // Switch to Ripple and start it.
+    const ripple = PRESETS.find((p) => p.interactive);
+    state.preset = ripple;
+    document.querySelectorAll('.preset').forEach((x, k) => x.classList.toggle('on', PRESETS[k] === ripple));
+    start();
+  }
+  // The play loop creates the pattern straight away, so it's ready for the touch.
+  if (state.current && state.current.touch) state.current.touch(col, row);
 });
 
 // ---------- Preset list ----------

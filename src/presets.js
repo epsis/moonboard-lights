@@ -23,6 +23,57 @@ function set(frame, col, row, c) {
 
 export const PRESETS = [
   {
+    id: 'ripple',
+    name: 'Ripple',
+    description: 'Rings spread out across the wall. Tap the wall picture to start one there.',
+    interactive: true,
+    create(colour) {
+      const ripples = [];
+      let n = 0, quiet = 0;
+      const add = (col, row) => {
+        if (ripples.length >= 2) ripples.shift(); // at most two at once, so rings stay readable
+        ripples.push({ col, row, r: 0, c: pick(colour, n++) });
+      };
+      const next = () => {
+        // Start a ripple by itself every so often, if nobody is tapping.
+        if (++quiet > 14 && ripples.length < 1) { add(rand(COLS), rand(ROWS)); quiet = 0; }
+        const f = emptyFrame();
+        // Share the hold limit between the ripples (19 keeps every message under 100 bytes).
+        const budget = ripples.length ? Math.floor(19 / ripples.length) : 0;
+        for (const rp of ripples) {
+          const points = new Set();
+          if (rp.r === 0) points.add(rp.row * COLS + rp.col);
+          else {
+            // Walk round the ring. Big rings get dotted so they fit the budget.
+            const steps = Math.max(8, Math.round(2 * Math.PI * rp.r * 1.5));
+            const candidates = [];
+            for (let k = 0; k < steps; k++) {
+              const a = (k / steps) * 2 * Math.PI;
+              const col = Math.round(rp.col + rp.r * Math.cos(a));
+              const row = Math.round(rp.row + rp.r * Math.sin(a));
+              if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
+                const i = row * COLS + col;
+                if (!candidates.includes(i)) candidates.push(i);
+              }
+            }
+            const every = Math.max(1, Math.ceil(candidates.length / budget));
+            candidates.forEach((i, k) => { if (k % every === 0 && points.size < budget) points.add(i); });
+          }
+          // In mixed mode each ripple shifts colour as it grows.
+          const c = colour === 'mixed' ? ALL[(ALL.indexOf(rp.c) + Math.floor(rp.r / 3)) % 3] : rp.c;
+          for (const i of points) f[i] = c;
+          rp.r++;
+        }
+        // A ripple is done once its ring has left the wall completely.
+        for (let i = ripples.length - 1; i >= 0; i--) if (ripples[i].r > 21) ripples.splice(i, 1);
+        return f;
+      };
+      next.touch = (col, row) => { add(col, row); quiet = 0; };
+      add(5, 8);
+      return next;
+    },
+  },
+  {
     id: 'sweep',
     name: 'Sweep',
     description: 'A bar of light rolls up and down the wall.',
