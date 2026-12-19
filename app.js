@@ -338,31 +338,54 @@ document.querySelectorAll('[data-action]').forEach((b) => {
   b.addEventListener('pointerleave', release);
 });
 
-// On the Games tab, tap the wall to start, and swipe on it to steer.
+// Swiping: while a game runs, swipe anywhere on the screen (not just the wall picture).
+// A direction fires as soon as your finger has moved far enough, without waiting for you
+// to lift it, and you can keep steering in the same swipe (for example up, then left).
 const onGamesTab = () => document.body.dataset.tab === 'games';
-let swipeStart = null;
-$('wall').addEventListener('touchstart', (e) => {
-  if (!onGamesTab()) return;
+const SWIPE_STEP = { snake: 16, pong: 14 }; // pixels of movement per step
+let swipe = null;
+
+document.addEventListener('touchstart', (e) => {
+  if (!onGamesTab() || e.target.closest('button, input, select, a, summary')) return;
   const t = e.touches[0];
-  swipeStart = { x: t.clientX, y: t.clientY };
+  swipe = { x: t.clientX, y: t.clientY, moved: false, onWall: !!e.target.closest('#wall') };
 }, { passive: true });
-$('wall').addEventListener('touchmove', (e) => {
-  if (onGamesTab()) e.preventDefault();
-}, { passive: false });
-$('wall').addEventListener('touchend', (e) => {
-  if (!swipeStart) return;
-  const t = e.changedTouches[0];
-  const dx = t.clientX - swipeStart.x;
-  const dy = t.clientY - swipeStart.y;
-  swipeStart = null;
-  e.preventDefault(); // stop the tap also counting as a click
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) {
-    if (!isRunning()) startGame();
+
+document.addEventListener('touchmove', (e) => {
+  if (!swipe) return;
+  if (isRunning()) e.preventDefault();
+  const t = e.touches[0];
+  const dx = t.clientX - swipe.x;
+  const dy = t.clientY - swipe.y;
+  const step = SWIPE_STEP[games.def.id] || 16;
+  if (games.def.id === 'pong') {
+    // Pong: drag sideways and the paddle follows, one column per step.
+    if (Math.abs(dx) >= step) {
+      const n = Math.trunc(dx / step);
+      for (let k = 0; k < Math.abs(n); k++) sendInput(n > 0 ? 'right' : 'left');
+      swipe.x += n * step;
+      swipe.y = t.clientY;
+      swipe.moved = true;
+    }
     return;
   }
-  if (Math.abs(dx) > Math.abs(dy)) sendInput(dx > 0 ? 'right' : 'left');
-  else sendInput(dy > 0 ? 'down' : 'up');
+  if (Math.max(Math.abs(dx), Math.abs(dy)) >= step) {
+    if (Math.abs(dx) > Math.abs(dy)) sendInput(dx > 0 ? 'right' : 'left');
+    else sendInput(dy > 0 ? 'down' : 'up');
+    swipe.x = t.clientX; // start measuring the next turn from here
+    swipe.y = t.clientY;
+    swipe.moved = true;
+  }
+}, { passive: false });
+
+document.addEventListener('touchend', (e) => {
+  if (!swipe) return;
+  const tapOnWall = swipe.onWall && !swipe.moved;
+  swipe = null;
+  if (tapOnWall && !isRunning()) { e.preventDefault(); startGame(); }
 });
+document.addEventListener('touchcancel', () => { swipe = null; });
+
 // Mouse click on a computer.
 $('wall').addEventListener('click', () => {
   if (onGamesTab() && !isRunning()) startGame();
