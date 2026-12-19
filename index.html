@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111418">
 <title>Moonboard Lights</title>
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body>
 <header>
@@ -31,6 +31,7 @@
 
   <nav class="tabs">
     <button data-tab="patterns" class="on">Patterns</button>
+    <button data-tab="text">Text</button>
     <button data-tab="games">Games</button>
   </nav>
 
@@ -57,6 +58,46 @@
     <div id="presets" class="presets"></div>
   </section>
 
+  </div>
+
+  <div data-panel="text" hidden>
+    <section class="controls">
+      <label class="field">
+        <span>Your message</span>
+        <input id="text-input" class="text-input" type="text" maxlength="80" value="SEND IT!" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+      </label>
+      <p id="text-warn" class="muted" hidden></p>
+      <button id="text-play" class="play">Play</button>
+      <div class="field">
+        <span>Style</span>
+        <div class="chips">
+          <button data-tmode="scroll" class="chip on">Scroll</button>
+          <button data-tmode="letters" class="chip">One letter at a time</button>
+        </div>
+      </div>
+      <div class="field">
+        <span>Position on the wall</span>
+        <div class="chips">
+          <button data-tpos="top" class="chip">Top</button>
+          <button data-tpos="middle" class="chip on">Middle</button>
+          <button data-tpos="bottom" class="chip">Bottom</button>
+        </div>
+      </div>
+      <label class="field">
+        <span>Speed</span>
+        <input id="text-speed" type="range" min="1" max="10" value="5">
+      </label>
+      <div class="field">
+        <span>Colour</span>
+        <div class="chips">
+          <button data-tcolour="mixed" class="chip on">Mixed</button>
+          <button data-tcolour="1" class="chip green">Green</button>
+          <button data-tcolour="2" class="chip blue">Blue</button>
+          <button data-tcolour="3" class="chip red">Red</button>
+        </div>
+      </div>
+      <p class="muted">Scrolling text can only light 22 holds at once, so letters at the very edges may fade in and out. "One letter at a time" always shows whole letters.</p>
+    </section>
   </div>
 
   <div data-panel="games" hidden>
@@ -89,6 +130,6 @@
   </footer>
 </main>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

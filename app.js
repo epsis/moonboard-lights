@@ -2,6 +2,7 @@
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
 import { PRESETS } from './src/presets.js?v=1';
 import { GAMES } from './src/games.js?v=2';
+import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const board = new Moonboard();
@@ -119,6 +120,7 @@ async function playLoop(run) {
 
 function start() {
   stopGame();
+  resetTextButton();
   state.playing = true;
   state.run++;
   $('play').textContent = 'Stop';
@@ -129,6 +131,7 @@ function start() {
 
 async function stop() {
   state.playing = false;
+  resetTextButton();
   state.run++;
   $('play').textContent = 'Play';
   $('play').classList.remove('stop');
@@ -173,6 +176,75 @@ for (const p of PRESETS) {
   };
   $('presets').appendChild(b);
 }
+
+// ---------- Text ----------
+const text = { playing: false, mode: 'scroll', pos: 'middle', colour: 'mixed', speed: 5 };
+const TEXT_ROW = { top: 18 - TEXT_HEIGHT, middle: 7, bottom: 0 };
+
+function resetTextButton() {
+  text.playing = false;
+  $('text-play').textContent = 'Play';
+  $('text-play').classList.remove('stop');
+}
+
+async function textLoop(run) {
+  const make = text.mode === 'scroll' ? createTextScroller : createLetterFlasher;
+  const next = make($('text-input').value, text.colour, TEXT_ROW[text.pos]);
+  log(`Showing text "${$('text-input').value}" (${text.mode}, speed ${text.speed})`);
+  while (text.playing && run === state.run) {
+    const started = performance.now();
+    await pushFrame(next());
+    // Text reads better a little slower than patterns.
+    const wait = SPEED_MS[text.speed - 1] * 1.5 - (performance.now() - started);
+    await sleep(Math.max(0, wait));
+  }
+}
+
+function startText() {
+  stopGame();
+  state.playing = false;
+  $('play').textContent = 'Play';
+  $('play').classList.remove('stop');
+  state.run++;
+  text.playing = true;
+  $('text-play').textContent = 'Stop';
+  $('text-play').classList.add('stop');
+  keepScreenOn(true);
+  textLoop(state.run);
+}
+
+$('text-play').onclick = () => {
+  if (text.playing) stop();
+  else { $('text-input').blur(); startText(); }
+};
+const restartText = () => { if (text.playing) startText(); };
+
+let textTimer = null;
+$('text-input').addEventListener('input', () => {
+  const bad = [...new Set([...$('text-input').value].filter((ch) => !isSupported(ch)))];
+  $('text-warn').hidden = !bad.length;
+  $('text-warn').textContent = bad.length ? `Can't show: ${bad.join(' ')} (they'll be skipped)` : '';
+  clearTimeout(textTimer);
+  textTimer = setTimeout(restartText, 500);
+});
+$('text-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('text-input').blur(); startText(); }
+});
+$('text-speed').oninput = (e) => { text.speed = Number(e.target.value); };
+
+function chipGroup(attr, apply) {
+  const chips = document.querySelectorAll(`[${attr}]`);
+  chips.forEach((b) => {
+    b.onclick = () => {
+      chips.forEach((x) => x.classList.toggle('on', x === b));
+      apply(b.getAttribute(attr));
+      restartText();
+    };
+  });
+}
+chipGroup('data-tmode', (v) => { text.mode = v; });
+chipGroup('data-tpos', (v) => { text.pos = v; });
+chipGroup('data-tcolour', (v) => { text.colour = v === 'mixed' ? 'mixed' : Number(v); });
 
 // ---------- Tabs ----------
 document.querySelectorAll('[data-tab]').forEach((t) => {
@@ -229,7 +301,8 @@ async function gameLoop(run) {
 }
 
 function startGame() {
-  // Stop any pattern first.
+  // Stop any pattern or text first.
+  resetTextButton();
   state.playing = false;
   $('play').textContent = 'Play';
   $('play').classList.remove('stop');
