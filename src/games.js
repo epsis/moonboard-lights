@@ -125,8 +125,9 @@ function createPong() {
   game.input = (action) => {
     if (action === 'left') you = Math.max(0, you - 1);
     if (action === 'right') you = Math.min(COLS - PADDLE, you + 1);
-    game.held = action === 'left' || action === 'right' ? action : null;
+    game.redraw = true;
   };
+  game.draw = draw;
 
   game.tick = () => {
     if (game.over) return draw();
@@ -182,7 +183,133 @@ function createPong() {
   return game;
 }
 
+// ---------------------------------------------------------------- Stack Drop
+// Our own falling-block puzzle in a 3-column well in the middle of the wall.
+// Pieces are made of 1 to 3 blocks. Fill a row of 3 to clear it.
+// The wall can only light so many holds at once, so the stack is capped: if more than
+// 16 blocks are piled up, the wall is overloaded and the game ends.
+const WELL_LEFT = 4; // wall columns 4, 5, 6 (E, F, G)
+const WELL_WIDTH = 3;
+const STACK_LIMIT = 16;
+// Shapes as [x, y] cells, y going up.
+const PIECES = [
+  [[0, 0]],                    // dot
+  [[0, 0], [1, 0]],            // pair
+  [[0, 0], [1, 0], [2, 0]],    // bar
+  [[0, 0], [1, 0], [0, 1]],    // corner
+];
+
+function createDrop() {
+  const game = { score: 0, over: false, interval: 450, message: 'Swipe or tap ▲ to turn, ◀ ▶ to move, ▼ to drop' };
+  const settled = new Map(); // "x,y" -> colour
+  let piece = null;
+  let pieceCount = 0;
+  let lines = 0;
+
+  const key = (x, y) => `${x},${y}`;
+  const cellsOf = (p) => p.shape.map(([dx, dy]) => [p.x + dx, p.y + dy]);
+  const fits = (p) => cellsOf(p).every(([x, y]) => x >= 0 && x < WELL_WIDTH && y >= 0 && !settled.has(key(x, y)));
+
+  function normalise(shape) {
+    const minX = Math.min(...shape.map((c) => c[0]));
+    const minY = Math.min(...shape.map((c) => c[1]));
+    return shape.map(([x, y]) => [x - minX, y - minY]);
+  }
+
+  function spawn() {
+    const shape = PIECES[rand(PIECES.length)];
+    const width = Math.max(...shape.map((c) => c[0])) + 1;
+    const height = Math.max(...shape.map((c) => c[1])) + 1;
+    piece = { shape, x: Math.floor((WELL_WIDTH - width) / 2), y: ROWS - height, c: [GREEN, BLUE, RED][pieceCount++ % 3] };
+    if (!fits(piece)) end('The well is full!');
+  }
+
+  function end(reason) {
+    game.over = true;
+    game.message = `${reason} Score ${game.score}`;
+  }
+
+  function lock() {
+    for (const [x, y] of cellsOf(piece)) settled.set(key(x, y), piece.c);
+    piece = null;
+    // Clear full rows, moving everything above down.
+    let cleared = 0;
+    for (let y = 0; y < ROWS; y++) {
+      let full = true;
+      for (let x = 0; x < WELL_WIDTH; x++) if (!settled.has(key(x, y))) full = false;
+      if (!full) continue;
+      cleared++;
+      const moved = new Map();
+      for (const [k, c] of settled) {
+        const [x, yy] = k.split(',').map(Number);
+        if (yy < y) moved.set(k, c);
+        else if (yy > y) moved.set(key(x, yy - 1), c);
+      }
+      settled.clear();
+      for (const [k, c] of moved) settled.set(k, c);
+      y--; // check the same row again
+    }
+    if (cleared) {
+      lines += cleared;
+      game.score += [0, 1, 3, 6][Math.min(cleared, 3)];
+      game.interval = Math.max(150, 450 - lines * 15);
+      game.message = `Score ${game.score}`;
+    }
+    if (settled.size > STACK_LIMIT) { end('Wall overloaded!'); return; }
+    spawn();
+  }
+
+  function tryMove(dx, dy) {
+    if (!piece) return false;
+    const moved = { ...piece, x: piece.x + dx, y: piece.y + dy };
+    if (!fits(moved)) return false;
+    piece = moved;
+    return true;
+  }
+
+  function rotate() {
+    if (!piece) return;
+    const shape = normalise(piece.shape.map(([x, y]) => [y, -x]));
+    // Try in place, then nudged left or right so turning near a side still works.
+    for (const nudge of [0, -1, 1, -2]) {
+      const turned = { ...piece, shape, x: piece.x + nudge };
+      if (fits(turned)) { piece = turned; return; }
+    }
+  }
+
+  function draw() {
+    const f = emptyFrame();
+    for (const [k, c] of settled) {
+      const [x, y] = k.split(',').map(Number);
+      set(f, WELL_LEFT + x, y, c);
+    }
+    if (piece) for (const [x, y] of cellsOf(piece)) set(f, WELL_LEFT + x, y, piece.c);
+    return f;
+  }
+
+  game.input = (action) => {
+    if (game.over) return;
+    if (action === 'left') tryMove(-1, 0);
+    if (action === 'right') tryMove(1, 0);
+    if (action === 'up') rotate();
+    if (action === 'down' && !tryMove(0, -1)) lock();
+    game.redraw = true;
+  };
+
+  game.tick = () => {
+    if (game.over) return draw();
+    if (!piece) spawn();
+    else if (!tryMove(0, -1)) lock();
+    return draw();
+  };
+
+  game.draw = draw;
+  spawn();
+  return game;
+}
+
 export const GAMES = [
   { id: 'snake', name: 'Snake', description: 'Steer the snake (red head) to eat the blue food. Don\'t hit the edge or yourself.', create: createSnake },
   { id: 'pong', name: 'Pong', description: 'Bounce the ball past the computer. First to 5 wins.', create: createPong },
+  { id: 'drop', name: 'Stack Drop', description: 'Blocks fall down a 3-wide well in the middle of the wall. Fill a row to clear it. Up turns a piece, down drops it faster. Pile up more than 16 blocks and the wall overloads.', create: createDrop },
 ];

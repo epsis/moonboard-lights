@@ -6,7 +6,7 @@ Work in progress. **Try it: https://epsis.github.io/moonboard-lights/**
 
 - Seven animated presets (Ripple, Sweep, Rain, Sparkle, Snake, Bounce, Spiral) with speed and colour controls. Tap the wall picture to send a ripple from that spot.
 - A **Text** tab that scrolls your message across the wall, or shows it one letter at a time.
-- Playable **Snake** and **Pong** on the wall, steered with on-screen arrows or by swiping.
+- Playable **Snake**, **Pong** and **Stack Drop** (a falling-block puzzle in a 3-wide well) on the wall, steered with on-screen arrows or by swiping.
 - A live preview of the wall, which also works without a board.
 - `speed-test/` holds the page used to measure the board's limits.
 

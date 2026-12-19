@@ -1,7 +1,7 @@
 // Moonboard Lights: the main app page.
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
 import { PRESETS } from './src/presets.js?v=3';
-import { GAMES } from './src/games.js?v=2';
+import { GAMES } from './src/games.js?v=3';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -304,9 +304,11 @@ function stopGame() {
 
 async function gameLoop(run) {
   const game = games.game;
-  while (run === state.run && games.game === game) {
+  const alive = () => run === state.run && games.game === game;
+  while (alive()) {
     const started = performance.now();
     await pushFrame(game.tick());
+    game.redraw = false;
     $('game-msg').textContent = game.message;
     $('game-score').textContent = game.score;
     if (game.over) {
@@ -315,7 +317,15 @@ async function gameLoop(run) {
       setLock(false);
       return;
     }
-    await sleep(Math.max(0, game.interval - (performance.now() - started)));
+    // Wait for the next step, but show your moves straight away in games that allow it.
+    while (alive() && performance.now() - started < game.interval) {
+      if (game.redraw && game.draw) {
+        game.redraw = false;
+        await pushFrame(game.draw());
+      } else {
+        await sleep(15);
+      }
+    }
   }
 }
 
@@ -348,7 +358,8 @@ document.querySelectorAll('[data-action]').forEach((b) => {
     e.preventDefault();
     sendInput(b.dataset.action);
     clearInterval(timer);
-    if (games.def.id === 'pong') timer = setInterval(() => sendInput(b.dataset.action), 90);
+    const repeats = games.def.id === 'pong' || (games.def.id === 'drop' && b.dataset.action !== 'up');
+    if (repeats) timer = setInterval(() => sendInput(b.dataset.action), games.def.id === 'drop' ? 120 : 90);
   };
   const release = () => { clearInterval(timer); timer = null; };
   b.addEventListener('pointerdown', press);
