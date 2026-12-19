@@ -87,4 +87,10 @@ footer { margin-top: 18px; text-align: center; }
 
 /* Smaller wall on the Games tab so the controls fit on screen too. */
 body[data-tab="games"] .wall { width: min(100%, 190px); gap: 3px; padding: 8px; }
-body[data-tab="games"] .wall-wrap p { display: none; }
+body[data-tab="games"] .wall-wrap p.muted { display: none; }
+
+/* Page lock while a game runs */
+body.locked { overflow: hidden; overscroll-behavior: none; touch-action: none; }
+body[data-tab="games"] .wall { cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
+.tap-hint { text-align: center; font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+body:not([data-tab="games"]) .tap-hint, body.locked .tap-hint { display: none; }

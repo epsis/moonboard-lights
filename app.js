@@ -188,7 +188,23 @@ document.querySelectorAll('[data-tab]').forEach((t) => {
 // ---------- Games ----------
 const games = { def: GAMES[0], game: null };
 
+// While a game runs, the page can't scroll or zoom, so swipes only steer.
+const viewport = document.querySelector('meta[name=viewport]');
+const VIEWPORT_NORMAL = viewport.content;
+let locked = false;
+function setLock(on) {
+  if (on === locked) return;
+  locked = on;
+  // Scroll so the wall sits just under the header, then lock.
+  if (on) window.scrollTo(0, Math.max(0, $('wall').getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 8));
+  document.body.classList.toggle('locked', on);
+  viewport.content = on ? VIEWPORT_NORMAL + ', maximum-scale=1, user-scalable=no' : VIEWPORT_NORMAL;
+}
+document.addEventListener('touchmove', (e) => { if (locked) e.preventDefault(); }, { passive: false });
+const isRunning = () => !!(games.game && !games.game.over);
+
 function stopGame() {
+  setLock(false);
   if (!games.game) return;
   games.game = null;
   state.run++;
@@ -205,6 +221,7 @@ async function gameLoop(run) {
     if (game.over) {
       log(`${games.def.name} over, score ${game.score}`);
       $('game-start').textContent = 'Play again';
+      setLock(false);
       return;
     }
     await sleep(Math.max(0, game.interval - (performance.now() - started)));
@@ -221,6 +238,7 @@ function startGame() {
   $('game-start').textContent = 'Restart';
   $('game-msg').textContent = games.game.message;
   keepScreenOn(true);
+  setLock(true);
   log(`Started ${games.def.name}`);
   gameLoop(state.run);
 }
@@ -247,15 +265,16 @@ document.querySelectorAll('[data-action]').forEach((b) => {
   b.addEventListener('pointerleave', release);
 });
 
-// Swipe on the wall preview to steer.
+// On the Games tab, tap the wall to start, and swipe on it to steer.
+const onGamesTab = () => document.body.dataset.tab === 'games';
 let swipeStart = null;
 $('wall').addEventListener('touchstart', (e) => {
-  if (!games.game) return;
+  if (!onGamesTab()) return;
   const t = e.touches[0];
   swipeStart = { x: t.clientX, y: t.clientY };
 }, { passive: true });
 $('wall').addEventListener('touchmove', (e) => {
-  if (games.game) e.preventDefault(); // don't scroll the page while playing
+  if (onGamesTab()) e.preventDefault();
 }, { passive: false });
 $('wall').addEventListener('touchend', (e) => {
   if (!swipeStart) return;
@@ -263,9 +282,17 @@ $('wall').addEventListener('touchend', (e) => {
   const dx = t.clientX - swipeStart.x;
   const dy = t.clientY - swipeStart.y;
   swipeStart = null;
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+  e.preventDefault(); // stop the tap also counting as a click
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) {
+    if (!isRunning()) startGame();
+    return;
+  }
   if (Math.abs(dx) > Math.abs(dy)) sendInput(dx > 0 ? 'right' : 'left');
   else sendInput(dy > 0 ? 'down' : 'up');
+});
+// Mouse click on a computer.
+$('wall').addEventListener('click', () => {
+  if (onGamesTab() && !isRunning()) startGame();
 });
 
 // Keyboard arrows, for testing on a computer.
