@@ -1,7 +1,7 @@
 // Moonboard Lights: the main app page.
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
 import { PRESETS } from './src/presets.js?v=1';
-import { GAMES } from './src/games.js?v=1';
+import { GAMES } from './src/games.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const board = new Moonboard();

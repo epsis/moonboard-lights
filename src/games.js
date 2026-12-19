@@ -19,7 +19,7 @@ function rand(n) {
 const DIRS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 
 // ---------------------------------------------------------------- Snake
-// Body green, head blue, food red. The snake can grow to 18 holds, which keeps every
+// Body green, head red, food blue. The snake can grow to 18 holds, which keeps every
 // message under the controller's 100-byte limit. Reaching that length wins the game.
 const SNAKE_MAX = 18;
 
@@ -40,8 +40,8 @@ function createSnake() {
 
   function draw() {
     const f = emptyFrame();
-    body.forEach(([c, r], i) => set(f, c, r, i === 0 ? BLUE : GREEN));
-    if (food) set(f, food[0], food[1], RED);
+    body.forEach(([c, r], i) => set(f, c, r, i === 0 ? RED : GREEN));
+    if (food) set(f, food[0], food[1], BLUE);
     return f;
   }
 
@@ -183,6 +183,6 @@ function createPong() {
 }
 
 export const GAMES = [
-  { id: 'snake', name: 'Snake', description: 'Steer the snake to eat the red food. Don\'t hit the edge or yourself.', create: createSnake },
+  { id: 'snake', name: 'Snake', description: 'Steer the snake (red head) to eat the blue food. Don\'t hit the edge or yourself.', create: createSnake },
   { id: 'pong', name: 'Pong', description: 'Bounce the ball past the computer. First to 5 wins.', create: createPong },
 ];
