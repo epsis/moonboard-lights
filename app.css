@@ -34,7 +34,7 @@ button:disabled { opacity: .45; cursor: default; }
   background: linear-gradient(160deg, var(--wood), var(--wood-dark)); border-radius: 10px;
   width: min(100%, 270px); margin: 0 auto; box-shadow: inset 0 0 30px rgba(0, 0, 0, .25);
 }
-.wall div { aspect-ratio: 1; border-radius: 50%; background: rgba(60, 45, 30, .35); transition: background .08s; }
+.wall div { aspect-ratio: 1; border-radius: 50%; background: rgba(60, 45, 30, .35); }
 .wall .c1 { background: var(--green); box-shadow: 0 0 8px 2px var(--green); }
 .wall .c2 { background: var(--blue); box-shadow: 0 0 8px 2px var(--blue); }
 .wall .c3 { background: var(--red); box-shadow: 0 0 8px 2px var(--red); }
@@ -64,3 +64,27 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; font-size: 14px; }
 pre { white-space: pre-wrap; font-size: 12px; color: var(--muted); max-height: 160px; overflow: auto; margin: 0; }
 footer { margin-top: 18px; text-align: center; }
+
+/* Tabs */
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.tabs button { border: 0; background: transparent; border-radius: 10px; padding: 9px; font-weight: 600; color: var(--muted); }
+.tabs button.on { background: #2b3440; color: var(--text); }
+
+/* Games */
+.game-status { display: flex; justify-content: space-between; gap: 10px; margin: 0; min-height: 1.4em; font-size: 15px; }
+.game-status .score { color: var(--muted); white-space: nowrap; }
+.game-status .score b { color: var(--text); }
+.pad {
+  display: grid; grid-template-columns: repeat(3, 76px); grid-template-rows: repeat(3, 64px); gap: 8px;
+  justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.pad button { font-size: 24px; border-radius: 16px; padding: 0; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.pad button:active { background: #34404f; }
+.pad .up { grid-area: 1 / 2; } .pad .left { grid-area: 2 / 1; } .pad .right { grid-area: 2 / 3; } .pad .down { grid-area: 3 / 2; }
+.pad.pong { grid-template-rows: 72px; }
+.pad.pong .up, .pad.pong .down { display: none; }
+.pad.pong .left, .pad.pong .right { grid-row: 1; }
+
+/* Smaller wall on the Games tab so the controls fit on screen too. */
+body[data-tab="games"] .wall { width: min(100%, 190px); gap: 3px; padding: 8px; }
+body[data-tab="games"] .wall-wrap p { display: none; }

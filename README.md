@@ -5,6 +5,7 @@ A phone web app for showing decorative patterns, animations and pixel-art images
 Work in progress. **Try it: https://epsis.github.io/moonboard-lights/**
 
 - Six animated presets (Sweep, Rain, Sparkle, Snake, Bounce, Spiral) with speed and colour controls.
+- Playable **Snake** and **Pong** on the wall, steered with on-screen arrows or by swiping.
 - A live preview of the wall, which also works without a board.
 - `speed-test/` holds the page used to measure the board's limits.
 

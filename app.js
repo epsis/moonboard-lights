@@ -1,6 +1,7 @@
 // Moonboard Lights: the main app page.
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
 import { PRESETS } from './src/presets.js?v=1';
+import { GAMES } from './src/games.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const board = new Moonboard();
@@ -92,27 +93,32 @@ async function keepScreenOn(on) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Show a frame on screen and send it to the board, if connected.
+async function pushFrame(frame) {
+  frame = fitFrame(frame);
+  show(frame);
+  if (!board.connected) return;
+  try {
+    await board.sendFrame(frame);
+  } catch (e) {
+    log('Send failed: ' + e.message);
+    if (/timed out/.test(e.message)) { board.disconnect(); updateStatus(); }
+  }
+}
+
 async function playLoop(run) {
   const next = state.preset.create(state.colour);
   log(`Playing ${state.preset.name} (speed ${state.speed}, ${$('careful').checked ? 'careful' : 'fast'} sending)`);
   while (state.playing && run === state.run) {
     const started = performance.now();
-    const frame = fitFrame(next());
-    show(frame);
-    if (board.connected) {
-      try {
-        await board.sendFrame(frame);
-      } catch (e) {
-        log('Send failed: ' + e.message);
-        if (/timed out/.test(e.message)) { board.disconnect(); updateStatus(); }
-      }
-    }
+    await pushFrame(next());
     const wait = SPEED_MS[state.speed - 1] - (performance.now() - started);
     await sleep(Math.max(0, wait));
   }
 }
 
 function start() {
+  stopGame();
   state.playing = true;
   state.run++;
   $('play').textContent = 'Stop';
@@ -167,6 +173,123 @@ for (const p of PRESETS) {
   };
   $('presets').appendChild(b);
 }
+
+// ---------- Tabs ----------
+document.querySelectorAll('[data-tab]').forEach((t) => {
+  t.onclick = async () => {
+    document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === t));
+    document.body.dataset.tab = t.dataset.tab;
+    document.querySelectorAll('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
+    stopGame();
+    await stop();
+  };
+});
+
+// ---------- Games ----------
+const games = { def: GAMES[0], game: null };
+
+function stopGame() {
+  if (!games.game) return;
+  games.game = null;
+  state.run++;
+  $('game-start').textContent = 'Start';
+}
+
+async function gameLoop(run) {
+  const game = games.game;
+  while (run === state.run && games.game === game) {
+    const started = performance.now();
+    await pushFrame(game.tick());
+    $('game-msg').textContent = game.message;
+    $('game-score').textContent = game.score;
+    if (game.over) {
+      log(`${games.def.name} over, score ${game.score}`);
+      $('game-start').textContent = 'Play again';
+      return;
+    }
+    await sleep(Math.max(0, game.interval - (performance.now() - started)));
+  }
+}
+
+function startGame() {
+  // Stop any pattern first.
+  state.playing = false;
+  $('play').textContent = 'Play';
+  $('play').classList.remove('stop');
+  state.run++;
+  games.game = games.def.create();
+  $('game-start').textContent = 'Restart';
+  $('game-msg').textContent = games.game.message;
+  keepScreenOn(true);
+  log(`Started ${games.def.name}`);
+  gameLoop(state.run);
+}
+
+$('game-start').onclick = startGame;
+
+function sendInput(action) {
+  if (games.game && !games.game.over) games.game.input(action);
+}
+
+// Arrow buttons. Holding a button repeats it (handy for the Pong paddle).
+document.querySelectorAll('[data-action]').forEach((b) => {
+  let timer = null;
+  const press = (e) => {
+    e.preventDefault();
+    sendInput(b.dataset.action);
+    clearInterval(timer);
+    if (games.def.id === 'pong') timer = setInterval(() => sendInput(b.dataset.action), 90);
+  };
+  const release = () => { clearInterval(timer); timer = null; };
+  b.addEventListener('pointerdown', press);
+  b.addEventListener('pointerup', release);
+  b.addEventListener('pointercancel', release);
+  b.addEventListener('pointerleave', release);
+});
+
+// Swipe on the wall preview to steer.
+let swipeStart = null;
+$('wall').addEventListener('touchstart', (e) => {
+  if (!games.game) return;
+  const t = e.touches[0];
+  swipeStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+$('wall').addEventListener('touchmove', (e) => {
+  if (games.game) e.preventDefault(); // don't scroll the page while playing
+}, { passive: false });
+$('wall').addEventListener('touchend', (e) => {
+  if (!swipeStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipeStart.x;
+  const dy = t.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+  if (Math.abs(dx) > Math.abs(dy)) sendInput(dx > 0 ? 'right' : 'left');
+  else sendInput(dy > 0 ? 'down' : 'up');
+});
+
+// Keyboard arrows, for testing on a computer.
+document.addEventListener('keydown', (e) => {
+  const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  if (map[e.key] && games.game) { e.preventDefault(); sendInput(map[e.key]); }
+});
+
+for (const g of GAMES) {
+  const b = document.createElement('button');
+  b.className = 'chip' + (g === games.def ? ' on' : '');
+  b.textContent = g.name;
+  b.onclick = () => {
+    games.def = g;
+    document.querySelectorAll('#game-list .chip').forEach((x) => x.classList.toggle('on', x === b));
+    $('game-desc').textContent = g.description;
+    $('pad').classList.toggle('pong', g.id === 'pong');
+    stopGame();
+    $('game-msg').textContent = '';
+    $('game-score').textContent = '0';
+  };
+  $('game-list').appendChild(b);
+}
+$('game-desc').textContent = games.def.description;
 
 show(emptyFrame());
 updateStatus();

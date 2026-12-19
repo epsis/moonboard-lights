@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111418">
 <title>Moonboard Lights</title>
-<link rel="stylesheet" href="app.css?v=1">
+<link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
 <header>
@@ -28,6 +28,12 @@
     <p class="muted center"><span id="lit">0</span> of 22 holds lit</p>
   </section>
 
+  <nav class="tabs">
+    <button data-tab="patterns" class="on">Patterns</button>
+    <button data-tab="games">Games</button>
+  </nav>
+
+  <div data-panel="patterns">
   <section class="controls">
     <button id="play" class="play">Play</button>
     <label class="field">
@@ -50,6 +56,24 @@
     <div id="presets" class="presets"></div>
   </section>
 
+  </div>
+
+  <div data-panel="games" hidden>
+    <section class="controls">
+      <div class="chips" id="game-list"></div>
+      <button id="game-start" class="play">Start</button>
+      <p class="game-status"><span id="game-msg"></span><span class="score">Score <b id="game-score">0</b></span></p>
+      <div id="pad" class="pad">
+        <button data-action="up" class="up" aria-label="Up">▲</button>
+        <button data-action="left" class="left" aria-label="Left">◀</button>
+        <button data-action="right" class="right" aria-label="Right">▶</button>
+        <button data-action="down" class="down" aria-label="Down">▼</button>
+      </div>
+      <p class="muted center">You can also swipe on the wall picture.</p>
+      <p id="game-desc" class="muted"></p>
+    </section>
+  </div>
+
   <details class="advanced">
     <summary>Advanced</summary>
     <label class="check"><input id="careful" type="checkbox"> Careful sending (slower, try this if the board keeps disconnecting)</label>
@@ -64,6 +88,6 @@
   </footer>
 </main>
 
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>
