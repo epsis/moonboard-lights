@@ -10,7 +10,7 @@ import { getGlyph } from './text.js?v=2';
 export async function fetchWeather(lat, lon) {
   const url = 'https://api.open-meteo.com/v1/forecast'
     + `?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}`
-    + '&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m'
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m'
     + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max'
     + '&timezone=auto&forecast_days=1';
   const res = await fetch(url);
@@ -23,6 +23,7 @@ export async function fetchWeather(lat, lon) {
     code: c.weather_code,
     isDay: c.is_day === 1,
     wind: c.wind_speed_10m,
+    humidity: c.relative_humidity_2m,
     high: d.daily.temperature_2m_max[0],
     low: d.daily.temperature_2m_min[0],
     rainChance: d.daily.precipitation_probability_max ? d.daily.precipitation_probability_max[0] : null,
@@ -78,111 +79,159 @@ function set(f, col, row, c) {
 }
 const rand = (n) => Math.floor(Math.random() * n);
 
-/** The temperature as big digits in the middle of the wall: blue when cold, green when mild, red when hot. */
+/**
+ * The temperature as big digits with a degree sign, in the middle of the wall:
+ * blue when it's 10° or colder, green when mild, red from 30°.
+ */
 export function temperatureFrame(temp) {
   const t = Math.round(temp);
-  const text = String(t);
-  const colour = t <= 10 ? BLUE : t >= 25 ? RED : GREEN;
+  const colour = t <= 10 ? BLUE : t >= 30 ? RED : GREEN;
+  const chars = [...String(t)].map((ch) => getGlyph(ch) || ['.']);
+  const DEGREE = ['##', '##']; // a small square at the top right
+  const widthOf = (list) => list.reduce((a, g) => a + g[0].length, 0) + list.length - 1;
+  // Add the degree sign if it fits across the 11 columns (it won't for something like -12).
+  const withDegree = widthOf([...chars, DEGREE]) <= COLS;
+  const parts = withDegree ? [...chars, DEGREE] : chars;
   const f = emptyFrame();
-  const widths = [...text].map((ch) => (getGlyph(ch) || ['.'])[0].length);
-  const total = widths.reduce((a, w) => a + w, 0) + text.length - 1;
-  let col = Math.floor((COLS - total) / 2);
-  [...text].forEach((ch, k) => {
-    const g = getGlyph(ch);
-    if (g) g.forEach((bits, y) => { for (let x = 0; x < bits.length; x++) if (bits[x] === '#') set(f, col + x, 7 + 4 - y, colour); });
-    col += widths[k] + 1;
+  let col = Math.floor((COLS - widthOf(parts)) / 2);
+  const top = 11; // top row of the digits
+  parts.forEach((g) => {
+    g.forEach((bits, y) => { for (let x = 0; x < bits.length; x++) if (bits[x] === '#') set(f, col + x, top - y, colour); });
+    col += g[0].length + 1;
   });
   return f;
 }
 
-// A small cloud shape, [dx, dy] from its bottom-left.
-const CLOUD = [[1, 2], [2, 2], [0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0]];
+/**
+ * Humidity as a water level: a blue line of water whose height is the humidity
+ * (bottom of the wall = 0%, top = 100%) with a ripple running along it, and green
+ * marks on the left edge at 25%, 50% and 75%.
+ */
+export function createHumidityAnimation(humidity) {
+  const level = Math.round((Math.max(0, Math.min(100, humidity)) / 100) * (ROWS - 1));
+  let step = 0;
+  return () => {
+    const f = emptyFrame();
+    for (const pct of [25, 50, 75]) set(f, 0, Math.round((pct / 100) * (ROWS - 1)), GREEN);
+    const crest = step % COLS;
+    for (let c = 1; c < COLS; c++) set(f, c, c === crest ? Math.min(ROWS - 1, level + 1) : level, BLUE);
+    step++;
+    return f;
+  };
+}
+
+// Shapes as [dx, dy] from their bottom-left corner.
+const BIG_CLOUD = [
+  [2, 2], [3, 2],
+  [1, 1], [2, 1], [3, 1], [4, 1], [5, 1],
+  [0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0],
+];
 const SMALL_CLOUD = [[1, 1], [2, 1], [0, 0], [1, 0], [2, 0], [3, 0]];
-function drawCloud(f, col, row, c, shape = CLOUD) {
+const SUN_DISC = [ // a round 5×5 sun
+  [1, 0], [2, 0], [3, 0],
+  [0, 1], [1, 1], [2, 1], [3, 1], [4, 1],
+  [0, 2], [1, 2], [2, 2], [3, 2], [4, 2],
+  [0, 3], [1, 3], [2, 3], [3, 3], [4, 3],
+  [1, 4], [2, 4], [3, 4],
+];
+const SMALL_SUN = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
+const MOON = [ // a crescent, opening to the right
+  [1, 0], [2, 0], [0, 1], [0, 2], [0, 3], [1, 4], [2, 4], [1, 1], [1, 3],
+];
+const BOLT = [[2, 4], [1, 3], [2, 2], [1, 1], [0, 0]];
+const FLAKE = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
+
+function draw(f, shape, col, row, c) {
   for (const [dx, dy] of shape) set(f, col + dx, row + dy, c);
 }
 
 /** Returns a "next frame" function animating this kind of weather. */
 export function createWeatherAnimation(kind) {
   let step = 0;
-  const drops = [];
-  const flakes = [];
 
   if (kind === 'sun') {
     return () => {
-      // A red sun with rays that pulse in and out.
+      // A big round red sun. Its edge pulses (the corners of the disc blink) every half second.
       const f = emptyFrame();
-      const cx = 5, cy = 10;
-      for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0], [0, 0]]) set(f, cx + dx, cy + dy, RED);
-      const reach = 2 + (step % 4 < 2 ? 0 : 1);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) set(f, cx + dx * reach, cy + dy * reach, RED);
+      const big = step % 6 < 3;
+      draw(f, big ? SUN_DISC : SUN_DISC.filter(([x, y]) => x > 0 && x < 4 && y > 0 && y < 4 || (x === 2 || y === 2)), 3, 7, RED);
       step++;
       return f;
     };
   }
   if (kind === 'night') {
-    const stars = Array.from({ length: 8 }, () => [rand(COLS), 6 + rand(12)]);
+    const stars = [[7, 13], [9, 9], [6, 6], [9, 15], [5, 15]];
     return () => {
-      // A blue crescent moon with twinkling stars.
+      // A blue crescent moon with green stars twinkling one after another.
       const f = emptyFrame();
-      for (const [dx, dy] of [[0, 1], [0, 0], [0, -1], [1, 2], [1, -2], [2, 2], [2, -2]]) set(f, 3 + dx, 12 + dy, BLUE);
-      stars.forEach(([c, r], i) => { if ((step + i * 3) % 7 < 4) set(f, c, r, GREEN); });
-      if (step % 9 === 0) stars[rand(stars.length)] = [rand(COLS), 6 + rand(12)];
+      draw(f, MOON, 2, 8, BLUE);
+      stars.forEach(([c, r], i) => { if ((step + i * 2) % 8 < 5) set(f, c, r, GREEN); });
       step++;
       return f;
     };
   }
-  if (kind === 'partly' || kind === 'cloud') {
+  if (kind === 'partly') {
     return () => {
-      // Clouds drifting across, with a small sun peeking out when it's partly cloudy.
+      // A red sun behind a green cloud that drifts slowly back and forth.
       const f = emptyFrame();
-      if (kind === 'partly') for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) set(f, 7 + dx, 13 + dy, RED);
-      const x = (Math.floor(step / 2) % (COLS + 6)) - 5;
-      drawCloud(f, x, 11, GREEN);
-      if (kind === 'cloud') drawCloud(f, ((x + 9) % (COLS + 6)) - 5, 6, BLUE, SMALL_CLOUD);
+      draw(f, SMALL_SUN, 6, 11, RED);
+      const sway = [0, 0, 1, 1, 1, 0, 0, -1, -1, -1][Math.floor(step / 3) % 10];
+      draw(f, BIG_CLOUD, 1 + sway, 8, GREEN);
+      step++;
+      return f;
+    };
+  }
+  if (kind === 'cloud') {
+    return () => {
+      // A big green cloud and a small blue one drifting across in opposite directions.
+      const f = emptyFrame();
+      const span = COLS + 8;
+      const t = Math.floor(step / 3);
+      draw(f, BIG_CLOUD, ((t + 9) % span) - 7, 10, GREEN); // starts on the wall, moving right
+      draw(f, SMALL_CLOUD, COLS - 4 - ((t + 4) % span) + 4, 5, BLUE); // moving left
       step++;
       return f;
     };
   }
   if (kind === 'fog') {
     return () => {
-      // Dotted lines of fog sliding sideways.
+      // Two long bands of fog sliding past each other.
       const f = emptyFrame();
-      [4, 8, 12].forEach((row, k) => {
-        for (let c = 0; c < COLS; c++) if ((c + step * (k % 2 ? 1 : -1) + 40) % 3 === 0) set(f, c, row, GREEN);
+      [[6, 1], [10, -1]].forEach(([row, dir]) => {
+        const gap = ((Math.floor(step / 2) * dir) % COLS + COLS) % COLS;
+        for (let c = 0; c < COLS; c++) if (c !== gap && (c + 1) % COLS !== gap) set(f, c, row, GREEN);
       });
       step++;
       return f;
     };
   }
   if (kind === 'snow') {
+    const flakes = [{ c: 1, r: 17 }, { c: 6, r: 11 }, { c: 3, r: 5 }];
     return () => {
-      // Slow, wobbly snowflakes.
-      if (flakes.length < 9 && Math.random() < 0.4) flakes.push({ c: rand(COLS), r: ROWS - 1 });
+      // Three big snowflakes drifting slowly down.
       const f = emptyFrame();
       for (const fl of flakes) {
-        if (step % 2 === 0) fl.r--;
-        if (Math.random() < 0.3) fl.c = Math.max(0, Math.min(COLS - 1, fl.c + (Math.random() < 0.5 ? -1 : 1)));
-        set(f, fl.c, fl.r, BLUE);
+        if (step % 3 === 0) fl.r--;
+        if (fl.r < -3) { fl.r = ROWS; fl.c = rand(COLS - 2); }
+        draw(f, FLAKE, fl.c, fl.r, BLUE);
       }
-      for (let i = flakes.length - 1; i >= 0; i--) if (flakes[i].r < 0) flakes.splice(i, 1);
       step++;
       return f;
     };
   }
-  // Rain and storms: a cloud with drops falling from it. Storms add red lightning.
+  // Rain and storms: a big cloud with blue drops falling from it. Storms flash red lightning.
+  const drops = [];
   return () => {
     const f = emptyFrame();
-    drawCloud(f, 3, 14, GREEN);
-    if (drops.length < 5 && Math.random() < 0.6) drops.push({ c: 3 + rand(5), r: 13 });
+    draw(f, BIG_CLOUD, 2, 14, GREEN);
+    const flash = kind === 'storm' && step % 12 < 3;
+    if (drops.length < (kind === 'storm' ? 3 : 5) && step % 2 === 0) drops.push({ c: 2 + rand(7), r: 13 });
     for (const d of drops) {
       d.r--;
-      set(f, d.c, d.r, BLUE);
+      if (!flash) set(f, d.c, d.r, BLUE); // drops pause while the lightning flashes, to stay within the limit
     }
     for (let i = drops.length - 1; i >= 0; i--) if (drops[i].r < 0) drops.splice(i, 1);
-    if (kind === 'storm' && step % 14 < 2) {
-      for (const [c, r] of [[6, 12], [5, 11], [6, 10], [5, 9], [4, 8]]) set(f, c, r, RED);
-    }
+    if (flash) draw(f, BOLT, 4, 8, RED);
     step++;
     return f;
   };

@@ -3,7 +3,7 @@ import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moo
 import { PRESETS } from './src/presets.js?v=4';
 import { GAMES } from './src/games.js?v=6';
 import { hostRoom, joinRoom } from './src/link.js?v=2';
-import { fetchWeather, searchPlace, locate, describe, temperatureFrame, createWeatherAnimation } from './src/weather.js?v=1';
+import { fetchWeather, searchPlace, locate, describe, temperatureFrame, createWeatherAnimation, createHumidityAnimation } from './src/weather.js?v=4';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=2';
 
 const $ = (id) => document.getElementById(id);
@@ -273,7 +273,7 @@ chipGroup('data-tpos', (v) => { text.pos = v; });
 chipGroup('data-tcolour', (v) => { text.colour = v === 'mixed' ? 'mixed' : Number(v); });
 
 // ---------- Weather ----------
-const wx = { loc: null, data: null, show: 'both', playing: false, fetchedAt: 0 };
+const wx = { loc: null, data: null, show: 'all', playing: false, fetchedAt: 0 };
 const WX_KEY = 'moonboard-weather-place';
 const WX_REFRESH_MS = 15 * 60 * 1000;
 
@@ -294,7 +294,7 @@ function renderWeather() {
   $('wx-icon').textContent = sky.icon;
   $('wx-temp').textContent = `${Math.round(d.temp)}°`;
   $('wx-text').textContent = sky.text;
-  const bits = [`High ${Math.round(d.high)}°`, `Low ${Math.round(d.low)}°`, `Feels like ${Math.round(d.feels)}°`, `Wind ${Math.round(d.wind)} km/h`];
+  const bits = [`High ${Math.round(d.high)}°`, `Low ${Math.round(d.low)}°`, `Feels like ${Math.round(d.feels)}°`, `Humidity ${Math.round(d.humidity)}%`, `Wind ${Math.round(d.wind)} km/h`];
   if (d.rainChance != null) bits.push(`Rain ${d.rainChance}%`);
   $('wx-detail').textContent = bits.join(' · ');
 }
@@ -369,28 +369,33 @@ document.querySelectorAll('[data-wshow]').forEach((b) => {
   };
 });
 
-// Alternate between the temperature (4 seconds) and an animation of the sky (8 seconds).
+// "Everything" cycles: temperature (4 s), sky (8 s), humidity (4 s). A single choice stays up.
 async function weatherLoop(run) {
   const alive = () => wx.playing && run === state.run;
   log(`Showing weather (${wx.show})`);
+  const only = wx.show !== 'all';
+  const hold = (ms) => only ? 30000 : ms;
+  async function animate(next, ms) {
+    const until = performance.now() + ms;
+    while (alive() && performance.now() < until) {
+      const started = performance.now();
+      await pushFrame(next());
+      await sleep(Math.max(0, 160 - (performance.now() - started)));
+    }
+  }
   while (alive()) {
     if (Date.now() - wx.fetchedAt > WX_REFRESH_MS) await loadWeather();
     const d = wx.data;
     if (!d) return;
-    if (wx.show !== 'sky') {
+    if (wx.show === 'all' || wx.show === 'temp') {
       await pushFrame(temperatureFrame(d.temp));
-      const until = performance.now() + (wx.show === 'temp' ? 30000 : 4000);
+      const until = performance.now() + hold(4000);
       while (alive() && performance.now() < until) await sleep(100);
     }
-    if (wx.show !== 'temp') {
-      const next = createWeatherAnimation(describe(d.code, d.isDay).kind);
-      const until = performance.now() + (wx.show === 'sky' ? 30000 : 8000);
-      while (alive() && performance.now() < until) {
-        const started = performance.now();
-        await pushFrame(next());
-        await sleep(Math.max(0, 160 - (performance.now() - started)));
-      }
-    }
+    if (!alive()) break;
+    if (wx.show === 'all' || wx.show === 'sky') await animate(createWeatherAnimation(describe(d.code, d.isDay).kind), hold(8000));
+    if (!alive()) break;
+    if ((wx.show === 'all' || wx.show === 'humidity') && d.humidity != null) await animate(createHumidityAnimation(d.humidity), hold(4000));
   }
 }
 

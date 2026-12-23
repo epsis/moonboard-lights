@@ -166,12 +166,13 @@
       <div class="field">
         <span>Show</span>
         <div class="chips">
-          <button data-wshow="both" class="chip on">Temperature and sky</button>
+          <button data-wshow="all" class="chip on">Everything</button>
           <button data-wshow="temp" class="chip">Temperature</button>
           <button data-wshow="sky" class="chip">Sky</button>
+          <button data-wshow="humidity" class="chip">Humidity</button>
         </div>
       </div>
-      <p class="muted">The temperature shows blue when it's 10° or colder, green when mild, and red from 25°. Weather data from <a href="https://open-meteo.com">Open-Meteo</a>, refreshed every 15 minutes.</p>
+      <p class="muted">The temperature shows blue when it's 10° or colder, green when mild, and red from 30°. Humidity shows as a blue water level: the higher the line, the more humid (green marks on the left are 25%, 50% and 75%). Weather data from <a href="https://open-meteo.com">Open-Meteo</a>, refreshed every 15 minutes.</p>
     </section>
   </div>
 
@@ -189,6 +190,6 @@
   </footer>
 </main>
 
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>
