@@ -107,33 +107,20 @@ export function temperatureFrame(temp) {
   return f;
 }
 
-// A water drop outline, 5 wide and 7 tall.
-const DROP = [[2, 6], [1, 5], [3, 5], [0, 4], [4, 4], [0, 3], [4, 3], [0, 2], [4, 2], [1, 1], [2, 1], [3, 1]];
-// The inside of the drop, bottom row first, used to fill it up to the humidity.
-const DROP_INSIDE = [[[1, 2], [2, 2], [3, 2]], [[1, 3], [2, 3], [3, 3]], [[1, 4], [2, 4], [3, 4]]];
-
 /**
- * Humidity: a blue water drop that fills with green in thirds up to the humidity (full is
- * about 100%), then the humidity as a blue number. Repeats.
+ * Humidity: a green "H" for a moment, then the humidity as a blue number. Repeats.
  */
 export function createHumidityAnimation(humidity) {
   const h = Math.max(0, Math.min(100, Math.round(humidity)));
-  const fullRows = Math.round((h / 100) * DROP_INSIDE.length);
+  // "100" is too many holds for one message, so it shows as 99.
+  const text = String(Math.min(h, 99));
   let step = 0;
   return () => {
     const f = emptyFrame();
     const phase = step % 32;
     step++;
-    // "100" is too many holds for one message, so at 100% the full drop stays up instead.
-    if (phase < 14 || h >= 100) {
-      // The drop, filling up one row at a time.
-      // (Drawn just left of centre, which keeps the message short enough when it's full.)
-      for (const [dx, dy] of DROP) set(f, 2 + dx, 6 + dy, BLUE);
-      const rows = Math.min(fullRows, Math.floor(Math.min(phase, 13) / 3));
-      for (let r = 0; r < rows; r++) for (const [dx, dy] of DROP_INSIDE[r]) set(f, 2 + dx, 6 + dy, GREEN);
-      return f;
-    }
-    drawNumber(f, String(h), 11, BLUE);
+    if (phase < 10) drawNumber(f, 'H', 11, GREEN);
+    else drawNumber(f, text, 11, BLUE);
     return f;
   };
 }
@@ -153,10 +140,10 @@ const SUN_DISC = [ // a round 5×5 sun
   [1, 4], [2, 4], [3, 4],
 ];
 const SMALL_SUN = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
-// A crescent moon tilted 45°, opening towards the top right.
+// A crescent moon tilted 45°, thick in the middle and opening towards the top left.
 const MOON = [
-  [2, 6], [3, 6], [1, 5], [2, 5], [0, 4], [1, 4], [0, 3], [0, 2], [1, 1],
-  [6, 2], [6, 3], [5, 1], [5, 2], [4, 0], [4, 1], [3, 0], [2, 0],
+  [5, 5], [5, 4], [6, 4], [4, 3], [5, 3], [6, 3], [3, 2], [4, 2], [5, 2], [6, 2],
+  [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [2, 0], [3, 0], [4, 0],
 ];
 const BOLT = [[2, 4], [1, 3], [2, 2], [1, 1], [0, 0]];
 const FLAKE = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
@@ -180,11 +167,11 @@ export function createWeatherAnimation(kind) {
     };
   }
   if (kind === 'night') {
-    const stars = [[9, 15], [9, 10], [3, 16]];
+    const stars = [[2, 16], [6, 16], [1, 11]];
     return () => {
       // A tilted blue crescent moon with green stars twinkling one after another.
       const f = emptyFrame();
-      draw(f, MOON, 1, 7, BLUE);
+      draw(f, MOON, 3, 7, BLUE);
       stars.forEach(([c, r], i) => { if ((step + i * 3) % 9 < 6) set(f, c, r, GREEN); });
       step++;
       return f;
