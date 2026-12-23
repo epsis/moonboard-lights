@@ -79,43 +79,60 @@ function set(f, col, row, c) {
 }
 const rand = (n) => Math.floor(Math.random() * n);
 
+// Draw a number in the 3×5 font, centred across the wall, with its top row at `top`.
+// Returns the column just after the last digit.
+function drawNumber(f, text, top, colour) {
+  const chars = [...text].map((ch) => getGlyph(ch) || ['.']);
+  const width = chars.reduce((a, g) => a + g[0].length, 0) + chars.length - 1;
+  let col = Math.floor((COLS - width) / 2);
+  chars.forEach((g) => {
+    g.forEach((bits, y) => { for (let x = 0; x < bits.length; x++) if (bits[x] === '#') set(f, col + x, top - y, colour); });
+    col += g[0].length + 1;
+  });
+  return col - 1;
+}
+
 /**
- * The temperature as big digits with a degree sign, in the middle of the wall:
- * blue when it's 10° or colder, green when mild, red from 30°.
+ * The temperature as big digits, centred on the wall, with a one-hold degree sign at the
+ * top right (left off if there's no room, like for -12). Blue when it's 10° or colder,
+ * green when mild, red from 30°.
  */
 export function temperatureFrame(temp) {
   const t = Math.round(temp);
   const colour = t <= 10 ? BLUE : t >= 30 ? RED : GREEN;
-  const chars = [...String(t)].map((ch) => getGlyph(ch) || ['.']);
-  const DEGREE = ['##', '##']; // a small square at the top right
-  const widthOf = (list) => list.reduce((a, g) => a + g[0].length, 0) + list.length - 1;
-  // Add the degree sign if it fits across the 11 columns (it won't for something like -12).
-  const withDegree = widthOf([...chars, DEGREE]) <= COLS;
-  const parts = withDegree ? [...chars, DEGREE] : chars;
   const f = emptyFrame();
-  let col = Math.floor((COLS - widthOf(parts)) / 2);
-  const top = 11; // top row of the digits
-  parts.forEach((g) => {
-    g.forEach((bits, y) => { for (let x = 0; x < bits.length; x++) if (bits[x] === '#') set(f, col + x, top - y, colour); });
-    col += g[0].length + 1;
-  });
+  const top = 11;
+  const end = drawNumber(f, String(t), top, colour);
+  if (end + 1 < COLS) set(f, end + 1, top, colour);
   return f;
 }
 
+// A water drop outline, 5 wide and 7 tall.
+const DROP = [[2, 6], [1, 5], [3, 5], [0, 4], [4, 4], [0, 3], [4, 3], [0, 2], [4, 2], [1, 1], [2, 1], [3, 1]];
+// The inside of the drop, bottom row first, used to fill it up to the humidity.
+const DROP_INSIDE = [[[1, 2], [2, 2], [3, 2]], [[1, 3], [2, 3], [3, 3]], [[1, 4], [2, 4], [3, 4]]];
+
 /**
- * Humidity as a water level: a blue line of water whose height is the humidity
- * (bottom of the wall = 0%, top = 100%) with a ripple running along it, and green
- * marks on the left edge at 25%, 50% and 75%.
+ * Humidity: a blue water drop that fills with green in thirds up to the humidity (full is
+ * about 100%), then the humidity as a blue number. Repeats.
  */
 export function createHumidityAnimation(humidity) {
-  const level = Math.round((Math.max(0, Math.min(100, humidity)) / 100) * (ROWS - 1));
+  const h = Math.max(0, Math.min(100, Math.round(humidity)));
+  const fullRows = Math.round((h / 100) * DROP_INSIDE.length);
   let step = 0;
   return () => {
     const f = emptyFrame();
-    for (const pct of [25, 50, 75]) set(f, 0, Math.round((pct / 100) * (ROWS - 1)), GREEN);
-    const crest = step % COLS;
-    for (let c = 1; c < COLS; c++) set(f, c, c === crest ? Math.min(ROWS - 1, level + 1) : level, BLUE);
+    const phase = step % 32;
     step++;
+    if (phase < 14) {
+      // The drop, filling up one row at a time.
+      // (Drawn just left of centre, which keeps the message short enough when it's full.)
+      for (const [dx, dy] of DROP) set(f, 2 + dx, 6 + dy, BLUE);
+      const rows = Math.min(fullRows, Math.floor(phase / 3));
+      for (let r = 0; r < rows; r++) for (const [dx, dy] of DROP_INSIDE[r]) set(f, 2 + dx, 6 + dy, GREEN);
+      return f;
+    }
+    drawNumber(f, String(h), 11, BLUE);
     return f;
   };
 }
@@ -135,8 +152,10 @@ const SUN_DISC = [ // a round 5×5 sun
   [1, 4], [2, 4], [3, 4],
 ];
 const SMALL_SUN = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
-const MOON = [ // a crescent, opening to the right
-  [1, 0], [2, 0], [0, 1], [0, 2], [0, 3], [1, 4], [2, 4], [1, 1], [1, 3],
+// A crescent moon tilted 45°, opening towards the top right.
+const MOON = [
+  [2, 6], [3, 6], [1, 5], [2, 5], [0, 4], [1, 4], [0, 3], [0, 2], [1, 1],
+  [6, 2], [6, 3], [5, 1], [5, 2], [4, 0], [4, 1], [3, 0], [2, 0],
 ];
 const BOLT = [[2, 4], [1, 3], [2, 2], [1, 1], [0, 0]];
 const FLAKE = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
@@ -160,34 +179,34 @@ export function createWeatherAnimation(kind) {
     };
   }
   if (kind === 'night') {
-    const stars = [[7, 13], [9, 9], [6, 6], [9, 15], [5, 15]];
+    const stars = [[9, 15], [9, 10], [3, 16]];
     return () => {
-      // A blue crescent moon with green stars twinkling one after another.
+      // A tilted blue crescent moon with green stars twinkling one after another.
       const f = emptyFrame();
-      draw(f, MOON, 2, 8, BLUE);
-      stars.forEach(([c, r], i) => { if ((step + i * 2) % 8 < 5) set(f, c, r, GREEN); });
+      draw(f, MOON, 1, 7, BLUE);
+      stars.forEach(([c, r], i) => { if ((step + i * 3) % 9 < 6) set(f, c, r, GREEN); });
       step++;
       return f;
     };
   }
   if (kind === 'partly') {
     return () => {
-      // A red sun behind a green cloud that drifts slowly back and forth.
+      // A red sun behind a blue cloud that drifts slowly back and forth.
       const f = emptyFrame();
       draw(f, SMALL_SUN, 6, 11, RED);
       const sway = [0, 0, 1, 1, 1, 0, 0, -1, -1, -1][Math.floor(step / 3) % 10];
-      draw(f, BIG_CLOUD, 1 + sway, 8, GREEN);
+      draw(f, BIG_CLOUD, 1 + sway, 8, BLUE);
       step++;
       return f;
     };
   }
   if (kind === 'cloud') {
     return () => {
-      // A big green cloud and a small blue one drifting across in opposite directions.
+      // A big cloud and a small one drifting across in opposite directions.
       const f = emptyFrame();
       const span = COLS + 8;
       const t = Math.floor(step / 3);
-      draw(f, BIG_CLOUD, ((t + 9) % span) - 7, 10, GREEN); // starts on the wall, moving right
+      draw(f, BIG_CLOUD, ((t + 9) % span) - 7, 10, BLUE); // starts on the wall, moving right
       draw(f, SMALL_CLOUD, COLS - 4 - ((t + 4) % span) + 4, 5, BLUE); // moving left
       step++;
       return f;
@@ -219,13 +238,14 @@ export function createWeatherAnimation(kind) {
       return f;
     };
   }
-  // Rain and storms: a big cloud with blue drops falling from it. Storms flash red lightning.
+  // Rain and storms: a big blue cloud with drops falling from it, starting one empty row
+  // below the cloud so the two don't merge. Storms flash red lightning.
   const drops = [];
   return () => {
     const f = emptyFrame();
-    draw(f, BIG_CLOUD, 2, 14, GREEN);
+    draw(f, BIG_CLOUD, 2, 14, BLUE);
     const flash = kind === 'storm' && step % 12 < 3;
-    if (drops.length < (kind === 'storm' ? 3 : 5) && step % 2 === 0) drops.push({ c: 2 + rand(7), r: 13 });
+    if (drops.length < (kind === 'storm' ? 3 : 5) && step % 2 === 0) drops.push({ c: 2 + rand(7), r: 12 }); // row 13 stays dark
     for (const d of drops) {
       d.r--;
       if (!flash) set(f, d.c, d.r, BLUE); // drops pause while the lightning flashes, to stay within the limit

@@ -3,7 +3,7 @@ import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moo
 import { PRESETS } from './src/presets.js?v=4';
 import { GAMES } from './src/games.js?v=6';
 import { hostRoom, joinRoom } from './src/link.js?v=2';
-import { fetchWeather, searchPlace, locate, describe, temperatureFrame, createWeatherAnimation, createHumidityAnimation } from './src/weather.js?v=4';
+import { fetchWeather, searchPlace, locate, describe, temperatureFrame, createWeatherAnimation, createHumidityAnimation } from './src/weather.js?v=6';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=2';
 
 const $ = (id) => document.getElementById(id);
@@ -395,7 +395,7 @@ async function weatherLoop(run) {
     if (!alive()) break;
     if (wx.show === 'all' || wx.show === 'sky') await animate(createWeatherAnimation(describe(d.code, d.isDay).kind), hold(8000));
     if (!alive()) break;
-    if ((wx.show === 'all' || wx.show === 'humidity') && d.humidity != null) await animate(createHumidityAnimation(d.humidity), hold(4000));
+    if ((wx.show === 'all' || wx.show === 'humidity') && d.humidity != null) await animate(createHumidityAnimation(d.humidity), hold(5100));
   }
 }
 
