@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111418">
 <title>Moonboard Lights</title>
-<link rel="stylesheet" href="app.css?v=10">
+<link rel="stylesheet" href="app.css?v=11">
 </head>
 <body>
 <header>
@@ -33,6 +33,7 @@
     <button data-tab="patterns" class="on">Patterns</button>
     <button data-tab="text">Text</button>
     <button data-tab="games">Games</button>
+    <button data-tab="weather">Weather</button>
   </nav>
 
   <div data-panel="patterns">
@@ -107,6 +108,11 @@
       <button data-pmode="local">2 on this phone</button>
       <button data-pmode="link">2 phones</button>
     </div>
+    <div class="segmented small" id="pong-levels" hidden>
+      <button data-plevel="easy">Easy</button>
+      <button data-plevel="medium" class="on">Medium</button>
+      <button data-plevel="hard">Hard</button>
+    </div>
     <section class="link-box" id="link-box" hidden>
       <div class="link-choose" id="link-choose">
         <button id="link-host" class="primary">Host on this phone</button>
@@ -117,6 +123,7 @@
         <button id="link-join-go" class="primary">Join</button>
       </div>
       <p id="link-status" class="muted">The host is the phone connected to the board. The other phone joins with the code it shows.</p>
+      <label class="check" id="link-flip-row"><input id="link-flip" type="checkbox" checked> When joining: flip the game so my red paddle is at the bottom (best when I'm on my own board)</label>
     </section>
     <section class="game-card">
       <div class="scoreboard">
@@ -138,6 +145,36 @@
     </section>
   </div>
 
+  <div data-panel="weather" hidden>
+    <section class="controls">
+      <div class="wx-now" id="wx-now" hidden>
+        <div class="wx-icon" id="wx-icon"></div>
+        <div>
+          <div class="wx-temp" id="wx-temp"></div>
+          <div id="wx-text"></div>
+        </div>
+      </div>
+      <p class="muted" id="wx-detail" hidden></p>
+      <p class="wx-place" id="wx-place">Choose where to get the weather for.</p>
+      <button id="wx-locate">📍 Use my location</button>
+      <div class="link-join">
+        <input id="wx-search" class="text-input wx-search" type="search" placeholder="Or search for a town" autocomplete="off" enterkeyhint="search">
+        <button id="wx-go">Search</button>
+      </div>
+      <div id="wx-results" class="wx-results"></div>
+      <button id="wx-play" class="play" disabled>Show on wall</button>
+      <div class="field">
+        <span>Show</span>
+        <div class="chips">
+          <button data-wshow="both" class="chip on">Temperature and sky</button>
+          <button data-wshow="temp" class="chip">Temperature</button>
+          <button data-wshow="sky" class="chip">Sky</button>
+        </div>
+      </div>
+      <p class="muted">The temperature shows blue when it's 10° or colder, green when mild, and red from 25°. Weather data from <a href="https://open-meteo.com">Open-Meteo</a>, refreshed every 15 minutes.</p>
+    </section>
+  </div>
+
   <details class="advanced">
     <summary>Advanced</summary>
     <label class="check"><input id="careful" type="checkbox"> Careful sending (slower, try this if the board keeps disconnecting)</label>
@@ -152,6 +189,6 @@
   </footer>
 </main>
 
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>

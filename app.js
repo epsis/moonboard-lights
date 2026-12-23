@@ -1,8 +1,9 @@
 // Moonboard Lights: the main app page.
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
 import { PRESETS } from './src/presets.js?v=4';
-import { GAMES } from './src/games.js?v=5';
+import { GAMES } from './src/games.js?v=6';
 import { hostRoom, joinRoom } from './src/link.js?v=2';
+import { fetchWeather, searchPlace, locate, describe, temperatureFrame, createWeatherAnimation } from './src/weather.js?v=1';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=2';
 
 const $ = (id) => document.getElementById(id);
@@ -125,6 +126,7 @@ async function playLoop(run) {
 function start() {
   stopGame();
   resetTextButton();
+  resetWeatherButton();
   state.playing = true;
   state.run++;
   $('play').textContent = 'Stop';
@@ -136,6 +138,7 @@ function start() {
 async function stop() {
   state.playing = false;
   resetTextButton();
+  resetWeatherButton();
   state.run++;
   $('play').textContent = 'Play';
   $('play').classList.remove('stop');
@@ -224,6 +227,7 @@ async function textLoop(run) {
 
 function startText() {
   stopGame();
+  resetWeatherButton();
   state.playing = false;
   $('play').textContent = 'Play';
   $('play').classList.remove('stop');
@@ -268,11 +272,149 @@ chipGroup('data-tmode', (v) => { text.mode = v; });
 chipGroup('data-tpos', (v) => { text.pos = v; });
 chipGroup('data-tcolour', (v) => { text.colour = v === 'mixed' ? 'mixed' : Number(v); });
 
+// ---------- Weather ----------
+const wx = { loc: null, data: null, show: 'both', playing: false, fetchedAt: 0 };
+const WX_KEY = 'moonboard-weather-place';
+const WX_REFRESH_MS = 15 * 60 * 1000;
+
+function resetWeatherButton() {
+  wx.playing = false;
+  $('wx-play').textContent = 'Show on wall';
+  $('wx-play').classList.remove('stop');
+}
+
+function renderWeather() {
+  const d = wx.data;
+  $('wx-place').textContent = wx.loc ? wx.loc.label : 'Choose where to get the weather for.';
+  $('wx-now').hidden = !d;
+  $('wx-detail').hidden = !d;
+  $('wx-play').disabled = !d;
+  if (!d) return;
+  const sky = describe(d.code, d.isDay);
+  $('wx-icon').textContent = sky.icon;
+  $('wx-temp').textContent = `${Math.round(d.temp)}°`;
+  $('wx-text').textContent = sky.text;
+  const bits = [`High ${Math.round(d.high)}°`, `Low ${Math.round(d.low)}°`, `Feels like ${Math.round(d.feels)}°`, `Wind ${Math.round(d.wind)} km/h`];
+  if (d.rainChance != null) bits.push(`Rain ${d.rainChance}%`);
+  $('wx-detail').textContent = bits.join(' · ');
+}
+
+async function loadWeather() {
+  if (!wx.loc) return;
+  try {
+    wx.data = await fetchWeather(wx.loc.lat, wx.loc.lon);
+    wx.fetchedAt = Date.now();
+    if (wx.loc.fromGps && wx.data.timezone) {
+      // Open-Meteo gives the time zone (like Australia/Melbourne), a handy name for the area.
+      const area = wx.data.timezone.split('/').pop().replace(/_/g, ' ');
+      wx.loc.label = `Your location (${area} area)`;
+    }
+    renderWeather();
+  } catch (e) {
+    $('wx-place').textContent = `${wx.loc.label}: ${e.message}`;
+  }
+}
+
+function setPlace(loc) {
+  wx.loc = loc;
+  try { localStorage.setItem(WX_KEY, JSON.stringify(loc)); } catch {}
+  $('wx-results').innerHTML = '';
+  renderWeather();
+  loadWeather();
+}
+
+try { const saved = JSON.parse(localStorage.getItem(WX_KEY)); if (saved && typeof saved.lat === 'number') wx.loc = saved; } catch {}
+renderWeather();
+
+$('wx-locate').onclick = async () => {
+  $('wx-place').textContent = 'Finding you…';
+  try {
+    const p = await locate();
+    setPlace({ lat: p.lat, lon: p.lon, label: 'Your location', fromGps: true });
+  } catch (e) {
+    $('wx-place').textContent = e.message;
+  }
+};
+
+async function searchWeatherPlace() {
+  const q = $('wx-search').value.trim();
+  if (!q) return;
+  $('wx-search').blur();
+  $('wx-results').innerHTML = '';
+  try {
+    const places = await searchPlace(q);
+    if (!places.length) { $('wx-results').textContent = 'No places found.'; return; }
+    for (const p of places) {
+      const b = document.createElement('button');
+      const name = document.createElement('b');
+      name.textContent = p.name + ' ';
+      const detail = document.createElement('span');
+      detail.textContent = p.detail;
+      b.append(name, detail);
+      b.onclick = () => setPlace({ lat: p.lat, lon: p.lon, label: p.detail ? `${p.name}, ${p.detail}` : p.name });
+      $('wx-results').appendChild(b);
+    }
+  } catch (e) {
+    $('wx-results').textContent = e.message;
+  }
+}
+$('wx-go').onclick = searchWeatherPlace;
+$('wx-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchWeatherPlace(); });
+
+document.querySelectorAll('[data-wshow]').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('[data-wshow]').forEach((x) => x.classList.toggle('on', x === b));
+    wx.show = b.dataset.wshow;
+    if (wx.playing) startWeather();
+  };
+});
+
+// Alternate between the temperature (4 seconds) and an animation of the sky (8 seconds).
+async function weatherLoop(run) {
+  const alive = () => wx.playing && run === state.run;
+  log(`Showing weather (${wx.show})`);
+  while (alive()) {
+    if (Date.now() - wx.fetchedAt > WX_REFRESH_MS) await loadWeather();
+    const d = wx.data;
+    if (!d) return;
+    if (wx.show !== 'sky') {
+      await pushFrame(temperatureFrame(d.temp));
+      const until = performance.now() + (wx.show === 'temp' ? 30000 : 4000);
+      while (alive() && performance.now() < until) await sleep(100);
+    }
+    if (wx.show !== 'temp') {
+      const next = createWeatherAnimation(describe(d.code, d.isDay).kind);
+      const until = performance.now() + (wx.show === 'sky' ? 30000 : 8000);
+      while (alive() && performance.now() < until) {
+        const started = performance.now();
+        await pushFrame(next());
+        await sleep(Math.max(0, 160 - (performance.now() - started)));
+      }
+    }
+  }
+}
+
+function startWeather() {
+  stopGame();
+  resetTextButton();
+  state.playing = false;
+  $('play').textContent = 'Play';
+  $('play').classList.remove('stop');
+  state.run++;
+  wx.playing = true;
+  $('wx-play').textContent = 'Stop';
+  $('wx-play').classList.add('stop');
+  keepScreenOn(true);
+  weatherLoop(state.run);
+}
+$('wx-play').onclick = () => (wx.playing ? stop() : startWeather());
+
 // ---------- Tabs ----------
 document.querySelectorAll('[data-tab]').forEach((t) => {
   t.onclick = async () => {
     document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === t));
     document.body.dataset.tab = t.dataset.tab;
+    if (t.dataset.tab === 'weather' && wx.loc && Date.now() - wx.fetchedAt > 5 * 60 * 1000) loadWeather();
     document.querySelectorAll('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
     stopGame();
     await stop();
@@ -280,7 +422,7 @@ document.querySelectorAll('[data-tab]').forEach((t) => {
 });
 
 // ---------- Games ----------
-const games = { def: GAMES[0], game: null, pmode: 'cpu' };
+const games = { def: GAMES[0], game: null, pmode: 'cpu', plevel: 'medium' };
 // A second phone linked for two-player Pong. role is 'host' (the phone on the board) or 'guest'.
 const link = { role: null, room: null };
 
@@ -353,13 +495,14 @@ async function gameLoop(run) {
 }
 
 function startGame() {
-  // Stop any pattern or text first.
+  // Stop any pattern, text or weather first.
   resetTextButton();
+  resetWeatherButton();
   state.playing = false;
   $('play').textContent = 'Play';
   $('play').classList.remove('stop');
   state.run++;
-  games.game = games.def.create({ twoPlayer: isTwoPlayerPong() });
+  games.game = games.def.create({ twoPlayer: isTwoPlayerPong(), level: games.plevel });
   $('game-start').textContent = 'Stop';
   $('game-msg').textContent = games.game.message;
   keepScreenOn(true);
@@ -385,7 +528,12 @@ $('game-start').onclick = async () => {
 };
 
 function sendInput(action) {
-  if (link.role === 'guest') { if (link.room) link.room.send({ t: 'in', a: action }); return; }
+  if (link.role === 'guest') {
+    // When the game is shown flipped, left and right swap too.
+    if (link.flip) action = { left: 'right', right: 'left' }[action] || action;
+    if (link.room) link.room.send({ t: 'in', a: action });
+    return;
+  }
   if (games.game && !games.game.over) games.game.input(action);
 }
 
@@ -395,6 +543,28 @@ function shareFrame(frame) {
   if (link.role !== 'host' || !link.room || !games.game) return;
   const g = games.game;
   link.room.send({ t: 'frame', f: Array.from(frame), m: g.message, a: g.score, b: g.score2 || 0 });
+}
+
+// Turn a frame upside down (180°), so the joining player's paddle is at the bottom.
+function flipFrame(frame) {
+  const out = emptyFrame();
+  for (let i = 0; i < frame.length; i++) out[frame.length - 1 - i] = frame[i];
+  return out;
+}
+
+// The joining phone shows the game, and puts it on its own board if one is connected.
+// Frames can arrive faster than the board takes them, so only the newest is sent.
+let guestLatest = null, guestBusy = false;
+async function guestShow(frame) {
+  guestLatest = link.flip ? flipFrame(frame) : frame;
+  if (guestBusy) return;
+  guestBusy = true;
+  while (guestLatest) {
+    const f = guestLatest;
+    guestLatest = null;
+    await pushFrame(f);
+  }
+  guestBusy = false;
 }
 
 function setLinkStatus(html) { $('link-status').innerHTML = html; }
@@ -448,7 +618,7 @@ async function joinGame() {
     link.room = await joinRoom(code, {
       onData: (msg) => {
         if (!msg || msg.t !== 'frame') return;
-        show(Uint8Array.from(msg.f));
+        guestShow(Uint8Array.from(msg.f));
         $('game-msg').textContent = msg.m;
         $('score-label').textContent = 'Green';
         $('best-label').textContent = 'Red';
@@ -463,8 +633,9 @@ async function joinGame() {
       },
     });
     document.body.dataset.role = 'guest';
+    link.flip = $('link-flip').checked;
     $('link-join').hidden = true;
-    setLinkStatus('<b>Connected!</b> You are the red paddle at the top. Waiting for the host to start.');
+    setLinkStatus(`<b>Connected!</b> You are the red paddle${link.flip ? ' (shown at the bottom on this phone)' : ' at the top'}. ${board.connected ? 'The game will also show on your board. ' : ''}Waiting for the host to start.`);
     $('game-msg').textContent = 'Drag sideways or use the buttons';
     $('game-start').textContent = 'Leave';
     setLock(true);
@@ -484,6 +655,13 @@ document.querySelectorAll('[data-pmode]').forEach((b) => {
     games.pmode = b.dataset.pmode;
     if (games.pmode !== 'link') closeLink();
     selectGame(games.def);
+  };
+});
+document.querySelectorAll('[data-plevel]').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('[data-plevel]').forEach((x) => x.classList.toggle('on', x === b));
+    games.plevel = b.dataset.plevel;
+    stopGame();
   };
 });
 
@@ -594,6 +772,7 @@ function selectGame(g) {
   document.querySelectorAll('#game-list button').forEach((x) => x.classList.toggle('on', x.dataset.game === g.id));
   const pong = g.id === 'pong';
   $('pong-modes').hidden = !pong;
+  $('pong-levels').hidden = !(pong && games.pmode === 'cpu');
   $('link-box').hidden = !(pong && games.pmode === 'link');
   if (!pong) closeLink();
   $('pad').dataset.game = pong && games.pmode === 'local' ? 'pong2' : g.id;

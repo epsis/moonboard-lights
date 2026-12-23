@@ -110,10 +110,19 @@ function createSnake() {
 const PADDLE = 3;
 const WIN_SCORE = 5;
 
+// Computer skill levels: how often it moves its paddle, whether it works out where the
+// ball will land, and the starting and fastest speed (ms per step).
+const PONG_LEVELS = {
+  easy: { follow: 0.45, predict: false, start: 170, fastest: 95 },
+  medium: { follow: 0.7, predict: false, start: 150, fastest: 75 },
+  hard: { follow: 0.85, predict: true, aimError: 0.12, start: 130, fastest: 60 },
+};
+
 function createPong(options = {}) {
   const twoPlayer = !!options.twoPlayer;
+  const level = PONG_LEVELS[options.level] || PONG_LEVELS.medium;
   const game = {
-    score: 0, score2: 0, over: false, interval: 140, twoPlayer,
+    score: 0, score2: 0, over: false, interval: level.start, twoPlayer,
     message: twoPlayer ? 'Green is at the bottom, red at the top' : 'You are the green paddle at the bottom',
   };
   let you = 4;          // left column of your paddle (bottom row)
@@ -121,13 +130,30 @@ function createPong(options = {}) {
   let cpuScore = 0;
   let ball, vel, serveWait, hits;
   let scoreShow = 0; // ticks left showing the score on the wall
+  let aimOffset = 0; // how far off the computer's aim is for this rally
 
   function serve(towardsYou) {
     ball = [5, towardsYou ? 11 : 6];
     vel = [Math.random() < 0.5 ? -1 : 1, towardsYou ? -1 : 1];
     serveWait = 6; // pause a few ticks before the ball moves
     hits = 0;
-    game.interval = 140;
+  }
+  // The game gets slowly faster: a little with every paddle hit and every point, and it
+  // never resets during a game.
+  function speedUp(ms) {
+    game.interval = Math.max(level.fastest, game.interval - ms);
+  }
+
+  // Where will the ball be when it reaches the top row? (Follows the wall bounces.)
+  function landingColumn() {
+    let [c, r] = ball;
+    let [vc, vr] = vel;
+    for (let i = 0; i < 40 && r < ROWS - 1; i++) {
+      if (c + vc < 0 || c + vc >= COLS) vc = -vc;
+      c += vc;
+      r += vr;
+    }
+    return c;
   }
   serve(true);
 
@@ -164,8 +190,8 @@ function createPong(options = {}) {
     if (scoreShow > 0) { scoreShow--; return draw(); }
 
     // Computer paddle follows the ball, but only every other tick and with mistakes.
-    if (!twoPlayer && vel[1] > 0 && Math.random() < 0.7) {
-      const target = ball[0] - 1;
+    if (!twoPlayer && vel[1] > 0 && Math.random() < level.follow) {
+      const target = (level.predict && ball[1] > 4 ? landingColumn() + aimOffset : ball[0]) - 1;
       if (target < cpu) cpu = Math.max(0, cpu - 1);
       else if (target > cpu) cpu = Math.min(COLS - PADDLE, cpu + 1);
     }
@@ -181,7 +207,8 @@ function createPong(options = {}) {
 
     // Reaching a paddle row?
     if (nr === 0 || nr === ROWS - 1) {
-      const left = nr === 0 ? you : cpu;
+      const bottom = nr === 0; // reaching the green (bottom) paddle?
+      const left = bottom ? you : cpu;
       // Forgiving edges: a ball arriving just beside the paddle, or passing over its
       // corner diagonally, still counts as a hit.
       // (The computer doesn't get this help.)
@@ -195,7 +222,9 @@ function createPong(options = {}) {
         nr = r;
         nc = Math.min(COLS - 1, Math.max(0, c + vc));
         hits++;
-        if (hits % 3 === 0) game.interval = Math.max(70, game.interval - 10);
+        speedUp(3);
+        // Each time you return the ball, the computer may misjudge it.
+        aimOffset = bottom && level.aimError && Math.random() < level.aimError ? (Math.random() < 0.5 ? -2 : 2) : 0;
       } else {
         // Missed: point to the other side.
         if (nr === 0) cpuScore++; else game.score++;
@@ -209,6 +238,7 @@ function createPong(options = {}) {
           ball = null;
           return draw();
         }
+        speedUp(5);
         serve(nr !== 0);
         scoreShow = 12; // about 1.5 seconds of score before the next serve
         return draw();
@@ -368,6 +398,6 @@ function createDrop() {
 
 export const GAMES = [
   { id: 'snake', name: 'Snake', hint: 'Swipe anywhere to steer', description: 'Steer the snake (red head) to eat the blue food. Don\'t hit the edge or yourself.', create: createSnake },
-  { id: 'pong', name: 'Pong', hint: 'Drag sideways to move your paddle', description: 'Bounce the ball past the computer. First to 5 wins.', create: createPong },
+  { id: 'pong', name: 'Pong', hint: 'Drag sideways to move your paddle', description: 'Bounce the ball past the computer. First to 5 wins, and it speeds up as you go.', create: createPong },
   { id: 'drop', name: 'Stack Drop', hint: 'Tap to turn · swipe to move · swipe down to drop', description: 'Blocks fall down a 4-wide well. Fill a row to clear it. Tap to turn, swipe to move, swipe down to drop. Let the stack grow too big and the wall overloads.', create: createDrop },
 ];
