@@ -71,19 +71,43 @@ footer { margin-top: 18px; text-align: center; }
 .tabs button.on { background: #2b3440; color: var(--text); }
 
 /* Games */
-.game-status { display: flex; justify-content: space-between; gap: 10px; margin: 0; min-height: 1.4em; font-size: 15px; }
-.game-status .score { color: var(--muted); white-space: nowrap; }
-.game-status .score b { color: var(--text); }
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 10px 0 8px; background: #0f1216; border: 1px solid var(--line); border-radius: 12px; }
+.segmented button { border: 0; background: transparent; padding: 8px 4px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.segmented button.on { background: #2b3440; color: var(--text); }
+.game-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 10px; margin: 0; }
+.scoreboard { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.scoreboard div { background: #0f1216; border-radius: 12px; padding: 5px 12px; display: flex; justify-content: space-between; align-items: baseline; }
+.scoreboard span { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.scoreboard b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.game-msg { margin: 0; text-align: center; font-size: 15px; min-height: 1.4em; }
+body.locked #game-start { background: transparent; color: var(--muted); border-color: var(--line); font-size: 15px; padding: 9px; font-weight: 600; }
+.game-hint { margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
+
 .pad {
-  display: grid; grid-template-columns: repeat(3, 76px); grid-template-rows: repeat(3, 64px); gap: 8px;
+  display: grid; grid-template-columns: repeat(3, 60px); grid-auto-rows: 60px; gap: 6px;
   justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none;
 }
-.pad button { font-size: 24px; border-radius: 16px; padding: 0; touch-action: none; -webkit-tap-highlight-color: transparent; }
-.pad button:active { background: #34404f; }
-.pad .up { grid-area: 1 / 2; } .pad .left { grid-area: 2 / 1; } .pad .right { grid-area: 2 / 3; } .pad .down { grid-area: 3 / 2; }
-.pad.pong { grid-template-rows: 72px; }
-.pad.pong .up, .pad.pong .down { display: none; }
-.pad.pong .left, .pad.pong .right { grid-row: 1; }
+.pad button {
+  font-size: 22px; border-radius: 50%; padding: 0; touch-action: none; -webkit-tap-highlight-color: transparent;
+  background: #262d37; border: 1px solid #343d49; box-shadow: 0 3px 0 #0b0d10;
+}
+.pad button:active { transform: translateY(2px); box-shadow: 0 1px 0 #0b0d10; background: #34404f; }
+.pad .turn { display: none; }
+/* Snake: a cross of four arrows */
+.pad[data-game="snake"] .up { grid-area: 1 / 2; }
+.pad[data-game="snake"] .left { grid-area: 2 / 1; }
+.pad[data-game="snake"] .right { grid-area: 2 / 3; }
+.pad[data-game="snake"] .down { grid-area: 3 / 2; }
+/* Pong: just left and right */
+.pad[data-game="pong"] { grid-template-columns: repeat(2, 96px); grid-auto-rows: 64px; gap: 40px; }
+.pad[data-game="pong"] .up, .pad[data-game="pong"] .down { display: none; }
+.pad[data-game="pong"] button { border-radius: 20px; }
+/* Stack Drop: turn on top, then left, drop, right */
+.pad[data-game="drop"] .up { display: none; }
+.pad[data-game="drop"] .turn { display: block; grid-area: 1 / 2; color: var(--green); }
+.pad[data-game="drop"] .left { grid-area: 2 / 1; }
+.pad[data-game="drop"] .down { grid-area: 2 / 2; }
+.pad[data-game="drop"] .right { grid-area: 2 / 3; }
 
 /* Smaller wall on the Games tab so the controls fit on screen too. */
 body[data-tab="games"] .wall { width: min(100%, 190px); gap: 3px; padding: 8px; }
@@ -98,3 +122,7 @@ body:not([data-tab="games"]) .tap-hint, body.locked .tap-hint { display: none; }
 /* Text tab */
 .text-input { font: inherit; font-size: 18px; color: var(--text); background: #0f1216; border: 1px solid var(--line); border-radius: 12px; padding: 12px; width: 100%; text-transform: uppercase; letter-spacing: .04em; }
 .text-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* While a game runs, hide the tab bars so the wall and controls fit on one screen. */
+body.locked .tabs, body.locked .segmented { display: none; }
+body.locked .game-card { margin-top: 10px; }

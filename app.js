@@ -1,7 +1,7 @@
 // Moonboard Lights: the main app page.
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
-import { PRESETS } from './src/presets.js?v=3';
-import { GAMES } from './src/games.js?v=3';
+import { PRESETS } from './src/presets.js?v=4';
+import { GAMES } from './src/games.js?v=4';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -294,6 +294,16 @@ function setLock(on) {
 document.addEventListener('touchmove', (e) => { if (locked) e.preventDefault(); }, { passive: false });
 const isRunning = () => !!(games.game && !games.game.over);
 
+// Best scores are kept on the phone.
+const bestKey = (id) => `moonboard-best-${id}`;
+function getBest(id) {
+  try { return Number(localStorage.getItem(bestKey(id))) || 0; } catch { return 0; }
+}
+function showScores(score) {
+  $('game-score').textContent = score;
+  $('game-best').textContent = Math.max(getBest(games.def.id), score);
+}
+
 function stopGame() {
   setLock(false);
   if (!games.game) return;
@@ -310,9 +320,13 @@ async function gameLoop(run) {
     await pushFrame(game.tick());
     game.redraw = false;
     $('game-msg').textContent = game.message;
-    $('game-score').textContent = game.score;
+    showScores(game.score);
     if (game.over) {
       log(`${games.def.name} over, score ${game.score}`);
+      if (game.score > getBest(games.def.id)) {
+        try { localStorage.setItem(bestKey(games.def.id), game.score); } catch {}
+        $('game-msg').textContent = game.message + ' · New best!';
+      }
       $('game-start').textContent = 'Play again';
       setLock(false);
       return;
@@ -337,7 +351,7 @@ function startGame() {
   $('play').classList.remove('stop');
   state.run++;
   games.game = games.def.create();
-  $('game-start').textContent = 'Restart';
+  $('game-start').textContent = 'Stop';
   $('game-msg').textContent = games.game.message;
   keepScreenOn(true);
   setLock(true);
@@ -345,7 +359,13 @@ function startGame() {
   gameLoop(state.run);
 }
 
-$('game-start').onclick = startGame;
+$('game-start').onclick = async () => {
+  if (isRunning()) {
+    stopGame();
+    $('game-msg').textContent = 'Stopped';
+    await stop(); // clears the wall
+  } else startGame();
+};
 
 function sendInput(action) {
   if (games.game && !games.game.over) games.game.input(action);
@@ -358,7 +378,7 @@ document.querySelectorAll('[data-action]').forEach((b) => {
     e.preventDefault();
     sendInput(b.dataset.action);
     clearInterval(timer);
-    const repeats = games.def.id === 'pong' || (games.def.id === 'drop' && b.dataset.action !== 'up');
+    const repeats = games.def.id === 'pong' || (games.def.id === 'drop' && b.dataset.action !== 'turn');
     if (repeats) timer = setInterval(() => sendInput(b.dataset.action), games.def.id === 'drop' ? 120 : 90);
   };
   const release = () => { clearInterval(timer); timer = null; };
@@ -410,39 +430,45 @@ document.addEventListener('touchmove', (e) => {
 
 document.addEventListener('touchend', (e) => {
   if (!swipe) return;
-  const tapOnWall = swipe.onWall && !swipe.moved;
+  const { onWall, moved } = swipe;
   swipe = null;
-  if (tapOnWall && !isRunning()) { e.preventDefault(); startGame(); }
+  if (moved) return;
+  // A tap: start the game from the wall picture, or turn the piece in Stack Drop.
+  if (!isRunning()) { if (onWall) { e.preventDefault(); startGame(); } }
+  else if (games.def.id === 'drop') { e.preventDefault(); sendInput('tap'); }
 });
 document.addEventListener('touchcancel', () => { swipe = null; });
 
 // Mouse click on a computer.
 $('wall').addEventListener('click', () => {
-  if (onGamesTab() && !isRunning()) startGame();
+  if (!onGamesTab()) return;
+  if (!isRunning()) startGame();
+  else if (games.def.id === 'drop') sendInput('tap');
 });
 
 // Keyboard arrows, for testing on a computer.
 document.addEventListener('keydown', (e) => {
-  const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  const map = { ArrowUp: games.def.id === 'drop' ? 'turn' : 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ' ': 'turn' };
   if (map[e.key] && games.game) { e.preventDefault(); sendInput(map[e.key]); }
 });
 
+function selectGame(g) {
+  games.def = g;
+  document.querySelectorAll('#game-list button').forEach((x) => x.classList.toggle('on', x.dataset.game === g.id));
+  $('pad').dataset.game = g.id;
+  $('game-hint').textContent = g.hint;
+  stopGame();
+  $('game-msg').textContent = g.description;
+  showScores(0);
+}
 for (const g of GAMES) {
   const b = document.createElement('button');
-  b.className = 'chip' + (g === games.def ? ' on' : '');
   b.textContent = g.name;
-  b.onclick = () => {
-    games.def = g;
-    document.querySelectorAll('#game-list .chip').forEach((x) => x.classList.toggle('on', x === b));
-    $('game-desc').textContent = g.description;
-    $('pad').classList.toggle('pong', g.id === 'pong');
-    stopGame();
-    $('game-msg').textContent = '';
-    $('game-score').textContent = '0';
-  };
+  b.dataset.game = g.id;
+  b.onclick = () => selectGame(g);
   $('game-list').appendChild(b);
 }
-$('game-desc').textContent = games.def.description;
+selectGame(games.def);
 
 show(emptyFrame());
 updateStatus();

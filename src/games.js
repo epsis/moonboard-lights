@@ -7,7 +7,7 @@
 //   score, over   shown in the app
 // Every frame stays at 22 lit holds or fewer, the most the official controller accepts.
 
-import { COLS, ROWS, GREEN, BLUE, RED, emptyFrame } from './moonboard.js?v=6';
+import { COLS, ROWS, GREEN, BLUE, RED, emptyFrame, encodeFrame, countLit, MAX_HOLDS, MAX_BYTES } from './moonboard.js?v=6';
 
 function set(frame, col, row, c) {
   if (col >= 0 && col < COLS && row >= 0 && row < ROWS) frame[row * COLS + col] = c;
@@ -19,16 +19,17 @@ function rand(n) {
 const DIRS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 
 // ---------------------------------------------------------------- Snake
-// Body green, head red, food blue. The snake can grow to 18 holds, which keeps every
-// message under the controller's 100-byte limit. Reaching that length wins the game.
-const SNAKE_MAX = 18;
+// Body green, head red, food blue. The snake can grow to 21 holds, so with the food that's
+// the full 22 the controller allows. Reaching that length wins the game. If a frame would
+// go over the 100-byte message limit, the very tip of the tail is left out of that frame.
+const SNAKE_MAX = 21;
 
 function createSnake() {
   const body = [[5, 4], [5, 3], [5, 2]]; // head first, [col, row]
   let dir = DIRS.up;
   const queue = []; // turns pressed between ticks
   let food = null;
-  const game = { score: 0, over: false, won: false, interval: 320, message: 'Swipe or use the arrows to steer' };
+  const game = { score: 0, over: false, won: false, interval: 320, message: 'Eat the blue food' };
 
   const onBody = (c, r) => body.some(([bc, br]) => bc === c && br === r);
   function placeFood() {
@@ -42,6 +43,8 @@ function createSnake() {
     const f = emptyFrame();
     body.forEach(([c, r], i) => set(f, c, r, i === 0 ? RED : GREEN));
     if (food) set(f, food[0], food[1], BLUE);
+    // Too long for one message? Leave out the tail tip, one hold at a time.
+    for (let k = body.length - 1; k > 0 && encodeFrame(f).length > MAX_BYTES; k--) set(f, body[k][0], body[k][1], 0);
     return f;
   }
 
@@ -97,7 +100,7 @@ const PADDLE = 3;
 const WIN_SCORE = 5;
 
 function createPong() {
-  const game = { score: 0, over: false, interval: 140, message: 'Left and right move your paddle (bottom)' };
+  const game = { score: 0, over: false, interval: 140, message: 'You are the green paddle at the bottom' };
   let you = 4;          // left column of your paddle (bottom row)
   let cpu = 4;          // left column of the computer's paddle (top row)
   let cpuScore = 0;
@@ -184,23 +187,32 @@ function createPong() {
 }
 
 // ---------------------------------------------------------------- Stack Drop
-// Our own falling-block puzzle in a 3-column well in the middle of the wall.
-// Pieces are made of 1 to 3 blocks. Fill a row of 3 to clear it.
-// The wall can only light so many holds at once, so the stack is capped: if more than
-// 16 blocks are piled up, the wall is overloaded and the game ends.
-const WELL_LEFT = 4; // wall columns 4, 5, 6 (E, F, G)
-const WELL_WIDTH = 3;
-const STACK_LIMIT = 16;
-// Shapes as [x, y] cells, y going up.
+// Our own falling-block puzzle in a 4-column well in the middle of the wall.
+// Fill a row of 4 to clear it. Tap the screen to turn a piece.
+// The wall can only light so many holds at once, so if the stack gets so big that the
+// next piece wouldn't fit in one message, the wall is overloaded and the game ends.
+const WELL_LEFT = 3; // wall columns 3 to 6 (D to G), which keeps messages short
+const WELL_WIDTH = 4;
+const PIECE_MAX = 4; // biggest piece, in blocks
+// Shapes as [x, y] cells, y going up, with how often each turns up.
 const PIECES = [
-  [[0, 0]],                    // dot
-  [[0, 0], [1, 0]],            // pair
-  [[0, 0], [1, 0], [2, 0]],    // bar
-  [[0, 0], [1, 0], [0, 1]],    // corner
+  { shape: [[0, 0], [1, 0]], weight: 3 },                   // pair
+  { shape: [[0, 0], [1, 0], [2, 0]], weight: 3 },           // bar
+  { shape: [[0, 0], [1, 0], [0, 1]], weight: 3 },           // corner
+  { shape: [[0, 0], [1, 0], [0, 1], [1, 1]], weight: 2 },   // block
+  { shape: [[0, 0], [2, 0]], weight: 2 },                   // split: two blocks with a gap
+  { shape: [[0, 0], [1, 1]], weight: 2 },                   // step: two blocks on a diagonal
+  { shape: [[0, 0], [1, 0], [2, 0], [3, 0]], weight: 1 },   // long bar
 ];
+const PIECE_TOTAL = PIECES.reduce((n, p) => n + p.weight, 0);
+function randomPiece() {
+  let r = Math.random() * PIECE_TOTAL;
+  for (const p of PIECES) if ((r -= p.weight) < 0) return p.shape;
+  return PIECES[0].shape;
+}
 
 function createDrop() {
-  const game = { score: 0, over: false, interval: 450, message: 'Swipe or tap ▲ to turn, ◀ ▶ to move, ▼ to drop' };
+  const game = { score: 0, over: false, interval: 380, message: 'Fill a row of 4 to clear it' };
   const settled = new Map(); // "x,y" -> colour
   let piece = null;
   let pieceCount = 0;
@@ -217,7 +229,7 @@ function createDrop() {
   }
 
   function spawn() {
-    const shape = PIECES[rand(PIECES.length)];
+    const shape = randomPiece();
     const width = Math.max(...shape.map((c) => c[0])) + 1;
     const height = Math.max(...shape.map((c) => c[1])) + 1;
     piece = { shape, x: Math.floor((WELL_WIDTH - width) / 2), y: ROWS - height, c: [GREEN, BLUE, RED][pieceCount++ % 3] };
@@ -252,11 +264,21 @@ function createDrop() {
     if (cleared) {
       lines += cleared;
       game.score += [0, 1, 3, 6][Math.min(cleared, 3)];
-      game.interval = Math.max(150, 450 - lines * 15);
+      game.interval = Math.max(110, 380 - lines * 20);
       game.message = `Score ${game.score}`;
     }
-    if (settled.size > STACK_LIMIT) { end('Wall overloaded!'); return; }
+    if (overloaded()) { end('Wall overloaded!'); return; }
     spawn();
+  }
+
+  // Would the stack plus the biggest possible piece still fit in one message?
+  function overloaded() {
+    const f = emptyFrame();
+    for (const k of settled.keys()) {
+      const [x, y] = k.split(',').map(Number);
+      set(f, WELL_LEFT + x, y, GREEN);
+    }
+    return countLit(f) + PIECE_MAX > MAX_HOLDS || encodeFrame(f).length + PIECE_MAX * 5 > MAX_BYTES;
   }
 
   function tryMove(dx, dy) {
@@ -291,7 +313,7 @@ function createDrop() {
     if (game.over) return;
     if (action === 'left') tryMove(-1, 0);
     if (action === 'right') tryMove(1, 0);
-    if (action === 'up') rotate();
+    if (action === 'tap' || action === 'turn') rotate();
     if (action === 'down' && !tryMove(0, -1)) lock();
     game.redraw = true;
   };
@@ -309,7 +331,7 @@ function createDrop() {
 }
 
 export const GAMES = [
-  { id: 'snake', name: 'Snake', description: 'Steer the snake (red head) to eat the blue food. Don\'t hit the edge or yourself.', create: createSnake },
-  { id: 'pong', name: 'Pong', description: 'Bounce the ball past the computer. First to 5 wins.', create: createPong },
-  { id: 'drop', name: 'Stack Drop', description: 'Blocks fall down a 3-wide well in the middle of the wall. Fill a row to clear it. Up turns a piece, down drops it faster. Pile up more than 16 blocks and the wall overloads.', create: createDrop },
+  { id: 'snake', name: 'Snake', hint: 'Swipe anywhere to steer', description: 'Steer the snake (red head) to eat the blue food. Don\'t hit the edge or yourself.', create: createSnake },
+  { id: 'pong', name: 'Pong', hint: 'Drag sideways to move your paddle', description: 'Bounce the ball past the computer. First to 5 wins.', create: createPong },
+  { id: 'drop', name: 'Stack Drop', hint: 'Tap to turn · swipe to move · swipe down to drop', description: 'Blocks fall down a 4-wide well. Fill a row to clear it. Tap to turn, swipe to move, swipe down to drop. Let the stack grow too big and the wall overloads.', create: createDrop },
 ];
