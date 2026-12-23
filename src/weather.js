@@ -124,11 +124,12 @@ export function createHumidityAnimation(humidity) {
     const f = emptyFrame();
     const phase = step % 32;
     step++;
-    if (phase < 14) {
+    // "100" is too many holds for one message, so at 100% the full drop stays up instead.
+    if (phase < 14 || h >= 100) {
       // The drop, filling up one row at a time.
       // (Drawn just left of centre, which keeps the message short enough when it's full.)
       for (const [dx, dy] of DROP) set(f, 2 + dx, 6 + dy, BLUE);
-      const rows = Math.min(fullRows, Math.floor(phase / 3));
+      const rows = Math.min(fullRows, Math.floor(Math.min(phase, 13) / 3));
       for (let r = 0; r < rows; r++) for (const [dx, dy] of DROP_INSIDE[r]) set(f, 2 + dx, 6 + dy, GREEN);
       return f;
     }
