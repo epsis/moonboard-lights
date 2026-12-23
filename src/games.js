@@ -8,6 +8,16 @@
 // Every frame stays at 22 lit holds or fewer, the most the official controller accepts.
 
 import { COLS, ROWS, GREEN, BLUE, RED, emptyFrame, encodeFrame, countLit, MAX_HOLDS, MAX_BYTES } from './moonboard.js?v=6';
+import { getGlyph } from './text.js?v=2';
+
+// Draw one 3×5 character with its bottom-left corner at (col, row).
+function drawChar(frame, ch, col, row, colour) {
+  const glyph = getGlyph(ch);
+  if (!glyph) return;
+  glyph.forEach((bits, y) => {
+    for (let x = 0; x < bits.length; x++) if (bits[x] === '#') set(frame, col + x, row + 4 - y, colour);
+  });
+}
 
 function set(frame, col, row, c) {
   if (col >= 0 && col < COLS && row >= 0 && row < ROWS) frame[row * COLS + col] = c;
@@ -110,6 +120,7 @@ function createPong(options = {}) {
   let cpu = 4;          // left column of the computer's paddle (top row)
   let cpuScore = 0;
   let ball, vel, serveWait, hits;
+  let scoreShow = 0; // ticks left showing the score on the wall
 
   function serve(towardsYou) {
     ball = [5, towardsYou ? 11 : 6];
@@ -120,7 +131,16 @@ function createPong(options = {}) {
   }
   serve(true);
 
+  // The score as two big digits: red's at the top, green's at the bottom.
+  function drawScore() {
+    const f = emptyFrame();
+    drawChar(f, String(cpuScore), 4, 10, RED);
+    drawChar(f, String(game.score), 4, 3, GREEN);
+    return f;
+  }
+
   function draw() {
+    if (scoreShow > 0 || game.over) return drawScore();
     const f = emptyFrame();
     for (let k = 0; k < PADDLE; k++) {
       set(f, you + k, 0, GREEN);
@@ -141,6 +161,7 @@ function createPong(options = {}) {
 
   game.tick = () => {
     if (game.over) return draw();
+    if (scoreShow > 0) { scoreShow--; return draw(); }
 
     // Computer paddle follows the ball, but only every other tick and with mistakes.
     if (!twoPlayer && vel[1] > 0 && Math.random() < 0.7) {
@@ -161,10 +182,15 @@ function createPong(options = {}) {
     // Reaching a paddle row?
     if (nr === 0 || nr === ROWS - 1) {
       const left = nr === 0 ? you : cpu;
-      if (nc >= left && nc < left + PADDLE) {
+      // Forgiving edges: a ball arriving just beside the paddle, or passing over its
+      // corner diagonally, still counts as a hit.
+      // (The computer doesn't get this help.)
+      const slack = nr === 0 || twoPlayer ? 1 : 0;
+      const near = (x) => x >= left - slack && x < left + PADDLE + slack;
+      if (near(nc) || near(c)) {
         // Hit. Where it hits the paddle sets the new sideways direction.
-        const spot = nc - left; // 0, 1 or 2
-        vc = spot === 0 ? -1 : spot === 2 ? 1 : vc;
+        const spot = nc - left; // 0, 1 or 2 in the middle; outside that on the edges
+        vc = spot <= 0 ? -1 : spot >= PADDLE - 1 ? 1 : vc;
         vr = -vr;
         nr = r;
         nc = Math.min(COLS - 1, Math.max(0, c + vc));
@@ -184,6 +210,7 @@ function createPong(options = {}) {
           return draw();
         }
         serve(nr !== 0);
+        scoreShow = 12; // about 1.5 seconds of score before the next serve
         return draw();
       }
     }

@@ -68,6 +68,11 @@ const FONT = {
 export const TEXT_HEIGHT = 5;
 const ALL = [GREEN, BLUE, RED];
 
+/** The 3×5 pattern for a character (rows top first, '#' lit), or null. */
+export function getGlyph(ch) {
+  return FONT[String(ch).toUpperCase()] || null;
+}
+
 /** Characters the font can draw, for the input hint. */
 export function isSupported(ch) {
   return ch.toUpperCase() in FONT;
