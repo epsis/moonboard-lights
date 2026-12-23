@@ -6,7 +6,7 @@ Work in progress. **Try it: https://epsis.github.io/moonboard-lights/**
 
 - Seven animated presets (Ripple, Sweep, Rain, Sparkle, Snake, Bounce, Spiral) with speed and colour controls. Tap the wall picture to send a ripple from that spot.
 - A **Text** tab that scrolls your message across the wall, or shows it one letter at a time.
-- Playable **Snake**, **Pong** and **Stack Drop** (a falling-block puzzle in a 4-wide well) on the wall, steered with on-screen arrows or by swiping.
+- Playable **Snake**, **Pong** (against the computer, two players on one phone, or two phones linked with a room code) and **Stack Drop** (a falling-block puzzle in a 4-wide well) on the wall, steered with on-screen arrows or by swiping.
 - A live preview of the wall, which also works without a board.
 - `speed-test/` holds the page used to measure the board's limits.
 
@@ -40,6 +40,10 @@ l#S0,P35,E197#
 - `l##` clears the board.
 
 See `src/moonboard.js`. Presets live in `src/presets.js`, each one a small function that returns the next frame. The protocol details were checked against [Boardsesh](https://github.com/boardsesh/boardsesh)'s Moonboard code (Apache-2.0) and on a real board.
+
+## Linking two phones
+
+Two-phone Pong uses [PeerJS](https://peerjs.com) (MIT licence, included in `vendor/`). PeerJS's free public server only introduces the two phones using the room code; game messages then travel directly between them.
 
 ## Not affiliated
 

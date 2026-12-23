@@ -5,6 +5,7 @@
   --wood: #c9a777; --wood-dark: #b08f60;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font: 16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
 a { color: var(--accent); }
@@ -30,11 +31,13 @@ button:disabled { opacity: .45; cursor: default; }
 /* The wall preview */
 .wall-wrap { margin: 4px 0 8px; }
 .wall {
-  display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; padding: 12px;
+  --cell: 19px; --gap: 5px;
+  display: grid; grid-template-columns: repeat(11, var(--cell)); grid-auto-rows: var(--cell); gap: var(--gap); padding: 12px;
+  justify-content: center;
   background: linear-gradient(160deg, var(--wood), var(--wood-dark)); border-radius: 10px;
-  width: min(100%, 270px); margin: 0 auto; box-shadow: inset 0 0 30px rgba(0, 0, 0, .25);
+  width: max-content; margin: 0 auto; box-shadow: inset 0 0 30px rgba(0, 0, 0, .25);
 }
-.wall div { aspect-ratio: 1; border-radius: 50%; background: rgba(60, 45, 30, .35); }
+.wall div { width: var(--cell); height: var(--cell); border-radius: 50%; background: rgba(60, 45, 30, .35); }
 .wall .c1 { background: var(--green); box-shadow: 0 0 8px 2px var(--green); }
 .wall .c2 { background: var(--blue); box-shadow: 0 0 8px 2px var(--blue); }
 .wall .c3 { background: var(--red); box-shadow: 0 0 8px 2px var(--red); }
@@ -110,7 +113,7 @@ body.locked #game-start { background: transparent; color: var(--muted); border-c
 .pad[data-game="drop"] .right { grid-area: 2 / 3; }
 
 /* Smaller wall on the Games tab so the controls fit on screen too. */
-body[data-tab="games"] .wall { width: min(100%, 190px); gap: 3px; padding: 8px; }
+body[data-tab="games"] .wall { --cell: 13px; --gap: 3px; padding: 8px; }
 body[data-tab="games"] .wall-wrap p.muted { display: none; }
 
 /* Page lock while a game runs */
@@ -126,3 +129,25 @@ body:not([data-tab="games"]) .tap-hint, body.locked .tap-hint { display: none; }
 /* While a game runs, hide the tab bars so the wall and controls fit on one screen. */
 body.locked .tabs, body.locked .segmented { display: none; }
 body.locked .game-card { margin-top: 10px; }
+
+/* Pong modes and linking a second phone */
+.segmented.small { margin-top: 0; }
+.segmented.small button { font-size: 13px; padding: 7px 2px; }
+.link-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin: 0 0 8px; display: grid; gap: 10px; }
+.link-choose, .link-join { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.link-join { grid-template-columns: 1fr auto; }
+.link-box p { margin: 0; font-size: 14px; }
+.link-code { font-size: 34px; font-weight: 800; letter-spacing: .15em; text-align: center; color: var(--text); }
+.pad .p2left, .pad .p2right { display: none; }
+/* Two players on one phone: red's buttons on top, green's below */
+.pad[data-game="pong2"] { grid-template-columns: repeat(2, 96px); grid-auto-rows: 60px; column-gap: 40px; row-gap: 14px; }
+.pad[data-game="pong2"] .up, .pad[data-game="pong2"] .down, .pad[data-game="pong2"] .turn { display: none; }
+.pad[data-game="pong2"] button { border-radius: 20px; }
+.pad[data-game="pong2"] .p2left { display: block; grid-area: 1 / 1; color: var(--red); }
+.pad[data-game="pong2"] .p2right { display: block; grid-area: 1 / 2; color: var(--red); }
+.pad[data-game="pong2"] .left { grid-area: 2 / 1; color: var(--green); }
+.pad[data-game="pong2"] .right { grid-area: 2 / 2; color: var(--green); }
+/* The joining phone is just a controller */
+body[data-role="guest"] #game-list, body[data-role="guest"] #pong-modes { display: none; }
+body[data-role="guest"] .pad button { color: var(--red); }
+body.locked .link-box { display: none; }

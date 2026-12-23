@@ -2,6 +2,7 @@
 import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moonboard.js?v=6';
 import { PRESETS } from './src/presets.js?v=4';
 import { GAMES } from './src/games.js?v=4';
+import { hostRoom, joinRoom } from './src/link.js?v=2';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -98,13 +99,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function pushFrame(frame) {
   frame = fitFrame(frame);
   show(frame);
-  if (!board.connected) return;
+  shareFrame(frame);
+  if (!board.connected) return frame;
   try {
     await board.sendFrame(frame);
   } catch (e) {
     log('Send failed: ' + e.message);
     if (/timed out/.test(e.message)) { board.disconnect(); updateStatus(); }
   }
+  return frame;
 }
 
 async function playLoop(run) {
@@ -277,7 +280,9 @@ document.querySelectorAll('[data-tab]').forEach((t) => {
 });
 
 // ---------- Games ----------
-const games = { def: GAMES[0], game: null };
+const games = { def: GAMES[0], game: null, pmode: 'cpu' };
+// A second phone linked for two-player Pong. role is 'host' (the phone on the board) or 'guest'.
+const link = { role: null, room: null };
 
 // While a game runs, the page can't scroll or zoom, so swipes only steer.
 const viewport = document.querySelector('meta[name=viewport]');
@@ -299,10 +304,14 @@ const bestKey = (id) => `moonboard-best-${id}`;
 function getBest(id) {
   try { return Number(localStorage.getItem(bestKey(id))) || 0; } catch { return 0; }
 }
-function showScores(score) {
+function showScores(score, game) {
+  const two = !!(game && game.twoPlayer) || isTwoPlayerPong();
+  $('score-label').textContent = two ? 'Green' : 'Score';
+  $('best-label').textContent = two ? 'Red' : 'Best';
   $('game-score').textContent = score;
-  $('game-best').textContent = Math.max(getBest(games.def.id), score);
+  $('game-best').textContent = two ? ((game && game.score2) || 0) : Math.max(getBest(games.def.id), score);
 }
+const isTwoPlayerPong = () => games.def.id === 'pong' && games.pmode !== 'cpu';
 
 function stopGame() {
   setLock(false);
@@ -320,10 +329,10 @@ async function gameLoop(run) {
     await pushFrame(game.tick());
     game.redraw = false;
     $('game-msg').textContent = game.message;
-    showScores(game.score);
+    showScores(game.score, game);
     if (game.over) {
       log(`${games.def.name} over, score ${game.score}`);
-      if (game.score > getBest(games.def.id)) {
+      if (!game.twoPlayer && game.score > getBest(games.def.id)) {
         try { localStorage.setItem(bestKey(games.def.id), game.score); } catch {}
         $('game-msg').textContent = game.message + ' · New best!';
       }
@@ -350,7 +359,7 @@ function startGame() {
   $('play').textContent = 'Play';
   $('play').classList.remove('stop');
   state.run++;
-  games.game = games.def.create();
+  games.game = games.def.create({ twoPlayer: isTwoPlayerPong() });
   $('game-start').textContent = 'Stop';
   $('game-msg').textContent = games.game.message;
   keepScreenOn(true);
@@ -360,6 +369,14 @@ function startGame() {
 }
 
 $('game-start').onclick = async () => {
+  if (link.role === 'guest') {
+    closeLink();
+    setLock(false);
+    $('game-start').textContent = 'Start';
+    $('game-msg').textContent = 'Left the game';
+    show(emptyFrame());
+    return;
+  }
   if (isRunning()) {
     stopGame();
     $('game-msg').textContent = 'Stopped';
@@ -368,8 +385,107 @@ $('game-start').onclick = async () => {
 };
 
 function sendInput(action) {
+  if (link.role === 'guest') { if (link.room) link.room.send({ t: 'in', a: action }); return; }
   if (games.game && !games.game.over) games.game.input(action);
 }
+
+// ---------- Two phones ----------
+// The host sends each frame (and the score) to the guest, so its wall picture matches.
+function shareFrame(frame) {
+  if (link.role !== 'host' || !link.room || !games.game) return;
+  const g = games.game;
+  link.room.send({ t: 'frame', f: Array.from(frame), m: g.message, a: g.score, b: g.score2 || 0 });
+}
+
+function setLinkStatus(html) { $('link-status').innerHTML = html; }
+
+function closeLink() {
+  if (link.room) link.room.close();
+  link.room = null;
+  link.role = null;
+  delete document.body.dataset.role;
+  $('link-choose').hidden = false;
+  $('link-join').hidden = true;
+  setLinkStatus('The host is the phone connected to the board. The other phone joins with the code it shows.');
+}
+
+$('link-host').onclick = async () => {
+  closeLink();
+  setLinkStatus('Getting a room code…');
+  try {
+    link.role = 'host';
+    link.room = await hostRoom({
+      onJoin: () => { setLinkStatus('<b>Player 2 connected!</b> They control the red paddle. Press Start.'); log('Second phone joined'); },
+      onLeave: () => { setLinkStatus('Player 2 left. They can rejoin with the same code.'); log('Second phone left'); },
+      onData: (msg) => {
+        if (!msg || msg.t !== 'in' || !games.game || games.def.id !== 'pong') return;
+        const map = { left: 'p2left', right: 'p2right' };
+        if (map[msg.a] && !games.game.over) games.game.input(map[msg.a]);
+      },
+    });
+    $('link-choose').hidden = true;
+    setLinkStatus(`On the other phone open this page, go to Games, Pong, 2 phones, Join, and enter:<div class="link-code">${link.room.code}</div>`);
+    log(`Hosting room ${link.room.code}`);
+  } catch (e) {
+    link.role = null;
+    setLinkStatus(e.message);
+  }
+};
+
+$('link-join-show').onclick = () => {
+  $('link-choose').hidden = true;
+  $('link-join').hidden = false;
+  $('link-code').focus();
+};
+
+async function joinGame() {
+  const code = $('link-code').value.replace(/\D/g, '');
+  if (code.length !== 4) { setLinkStatus('Enter the 4-digit code from the host phone.'); return; }
+  $('link-code').blur();
+  setLinkStatus('Joining…');
+  try {
+    link.role = 'guest';
+    link.room = await joinRoom(code, {
+      onData: (msg) => {
+        if (!msg || msg.t !== 'frame') return;
+        show(Uint8Array.from(msg.f));
+        $('game-msg').textContent = msg.m;
+        $('score-label').textContent = 'Green';
+        $('best-label').textContent = 'Red';
+        $('game-score').textContent = msg.a;
+        $('game-best').textContent = msg.b;
+      },
+      onLeave: () => {
+        setLock(false);
+        closeLink();
+        $('game-start').textContent = 'Start';
+        $('game-msg').textContent = 'The host phone disconnected.';
+      },
+    });
+    document.body.dataset.role = 'guest';
+    $('link-join').hidden = true;
+    setLinkStatus('<b>Connected!</b> You are the red paddle at the top. Waiting for the host to start.');
+    $('game-msg').textContent = 'Drag sideways or use the buttons';
+    $('game-start').textContent = 'Leave';
+    setLock(true);
+    log(`Joined room ${code}`);
+  } catch (e) {
+    link.role = null;
+    link.room = null;
+    setLinkStatus(e.message);
+  }
+}
+$('link-join-go').onclick = joinGame;
+$('link-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(); });
+
+document.querySelectorAll('[data-pmode]').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('[data-pmode]').forEach((x) => x.classList.toggle('on', x === b));
+    games.pmode = b.dataset.pmode;
+    if (games.pmode !== 'link') closeLink();
+    selectGame(games.def);
+  };
+});
 
 // Arrow buttons. Holding a button repeats it (handy for the Pong paddle).
 document.querySelectorAll('[data-action]').forEach((b) => {
@@ -408,17 +524,7 @@ document.addEventListener('touchmove', (e) => {
   const dx = t.clientX - swipe.x;
   const dy = t.clientY - swipe.y;
   const step = SWIPE_STEP[games.def.id] || 16;
-  if (games.def.id === 'pong') {
-    // Pong: drag sideways and the paddle follows, one column per step.
-    if (Math.abs(dx) >= step) {
-      const n = Math.trunc(dx / step);
-      for (let k = 0; k < Math.abs(n); k++) sendInput(n > 0 ? 'right' : 'left');
-      swipe.x += n * step;
-      swipe.y = t.clientY;
-      swipe.moved = true;
-    }
-    return;
-  }
+  if (games.def.id === 'pong') return; // Pong uses the multi-touch handler below
   if (Math.max(Math.abs(dx), Math.abs(dy)) >= step) {
     if (Math.abs(dx) > Math.abs(dy)) sendInput(dx > 0 ? 'right' : 'left');
     else sendInput(dy > 0 ? 'down' : 'up');
@@ -434,14 +540,45 @@ document.addEventListener('touchend', (e) => {
   swipe = null;
   if (moved) return;
   // A tap: start the game from the wall picture, or turn the piece in Stack Drop.
+  if (link.role === 'guest') return;
   if (!isRunning()) { if (onWall) { e.preventDefault(); startGame(); } }
   else if (games.def.id === 'drop') { e.preventDefault(); sendInput('tap'); }
 });
 document.addEventListener('touchcancel', () => { swipe = null; });
 
+// Pong: drag sideways and the paddle follows, one column per step. Several fingers work at
+// once, so with two players on one phone the top half of the screen moves red, the bottom green.
+const drags = new Map();
+document.addEventListener('touchstart', (e) => {
+  if (!onGamesTab() || games.def.id !== 'pong') return;
+  for (const t of e.changedTouches) {
+    if (t.target.closest && t.target.closest('button, input')) continue;
+    const red = games.pmode === 'local' && t.clientY < window.innerHeight / 2;
+    drags.set(t.identifier, { x: t.clientX, red });
+  }
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!drags.size) return;
+  for (const t of e.changedTouches) {
+    const d = drags.get(t.identifier);
+    if (!d) continue;
+    const dx = t.clientX - d.x;
+    const step = SWIPE_STEP.pong;
+    if (Math.abs(dx) < step) continue;
+    const n = Math.trunc(dx / step);
+    const action = (d.red ? 'p2' : '') + (n > 0 ? 'right' : 'left');
+    for (let k = 0; k < Math.abs(n); k++) sendInput(action);
+    d.x += n * step;
+    if (swipe) swipe.moved = true;
+  }
+}, { passive: false });
+const endDrag = (e) => { for (const t of e.changedTouches) drags.delete(t.identifier); };
+document.addEventListener('touchend', endDrag);
+document.addEventListener('touchcancel', endDrag);
+
 // Mouse click on a computer.
 $('wall').addEventListener('click', () => {
-  if (!onGamesTab()) return;
+  if (!onGamesTab() || link.role === 'guest') return;
   if (!isRunning()) startGame();
   else if (games.def.id === 'drop') sendInput('tap');
 });
@@ -455,8 +592,14 @@ document.addEventListener('keydown', (e) => {
 function selectGame(g) {
   games.def = g;
   document.querySelectorAll('#game-list button').forEach((x) => x.classList.toggle('on', x.dataset.game === g.id));
-  $('pad').dataset.game = g.id;
-  $('game-hint').textContent = g.hint;
+  const pong = g.id === 'pong';
+  $('pong-modes').hidden = !pong;
+  $('link-box').hidden = !(pong && games.pmode === 'link');
+  if (!pong) closeLink();
+  $('pad').dataset.game = pong && games.pmode === 'local' ? 'pong2' : g.id;
+  $('game-hint').textContent = pong && games.pmode === 'local'
+    ? 'Phone flat between you: top half of the screen moves red, bottom half green'
+    : g.hint;
   stopGame();
   $('game-msg').textContent = g.description;
   showScores(0);

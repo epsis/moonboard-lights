@@ -91,24 +91,20 @@ export const PRESETS = [
   {
     id: 'rain',
     name: 'Rain',
-    description: 'Drops fall down the wall, their trails fading out behind them.',
+    description: 'Drops fall down the wall with short trails.',
     create(colour) {
-      // The official controller can't dim a light, so the trail "fades" by flickering:
-      // the hold right behind a drop is on 3 frames out of 4, the next 2 out of 4, the last 1 out of 4.
-      const TRAIL = 3;
       const drops = [];
-      let n = 0, frameNo = 0;
+      let n = 0;
       return () => {
-        if (drops.length < 5 && Math.random() < 0.45) drops.push({ col: rand(COLS), row: ROWS, c: pick(colour, n++), phase: rand(4) });
+        if (drops.length < 6 && Math.random() < 0.5) drops.push({ col: rand(COLS), row: ROWS + 1, c: pick(colour, n++) });
         const f = emptyFrame();
         for (const d of drops) {
           d.row--;
           set(f, d.col, d.row, d.c);
-          const beat = (frameNo + d.phase) % 4;
-          for (let k = 1; k <= TRAIL; k++) if (beat < 4 - k) set(f, d.col, d.row + k, d.c);
+          set(f, d.col, d.row + 1, d.c);
+          set(f, d.col, d.row + 2, d.c);
         }
-        frameNo++;
-        for (let i = drops.length - 1; i >= 0; i--) if (drops[i].row < -TRAIL) drops.splice(i, 1);
+        for (let i = drops.length - 1; i >= 0; i--) if (drops[i].row < -2) drops.splice(i, 1);
         return f;
       };
     },

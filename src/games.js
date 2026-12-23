@@ -94,13 +94,18 @@ function createSnake() {
 }
 
 // ---------------------------------------------------------------- Pong
-// You are the green paddle at the bottom, the computer is the red paddle at the top,
-// the ball is blue. First to 5 points wins.
+// Green paddle at the bottom, red paddle at the top, blue ball. First to 5 points wins.
+// Against the computer you are green. With two players, player 2 is red and moves with
+// the 'p2left' / 'p2right' actions (from the same phone or a second phone).
 const PADDLE = 3;
 const WIN_SCORE = 5;
 
-function createPong() {
-  const game = { score: 0, over: false, interval: 140, message: 'You are the green paddle at the bottom' };
+function createPong(options = {}) {
+  const twoPlayer = !!options.twoPlayer;
+  const game = {
+    score: 0, score2: 0, over: false, interval: 140, twoPlayer,
+    message: twoPlayer ? 'Green is at the bottom, red at the top' : 'You are the green paddle at the bottom',
+  };
   let you = 4;          // left column of your paddle (bottom row)
   let cpu = 4;          // left column of the computer's paddle (top row)
   let cpuScore = 0;
@@ -128,6 +133,8 @@ function createPong() {
   game.input = (action) => {
     if (action === 'left') you = Math.max(0, you - 1);
     if (action === 'right') you = Math.min(COLS - PADDLE, you + 1);
+    if (twoPlayer && action === 'p2left') cpu = Math.max(0, cpu - 1);
+    if (twoPlayer && action === 'p2right') cpu = Math.min(COLS - PADDLE, cpu + 1);
     game.redraw = true;
   };
   game.draw = draw;
@@ -136,7 +143,7 @@ function createPong() {
     if (game.over) return draw();
 
     // Computer paddle follows the ball, but only every other tick and with mistakes.
-    if (vel[1] > 0 && Math.random() < 0.7) {
+    if (!twoPlayer && vel[1] > 0 && Math.random() < 0.7) {
       const target = ball[0] - 1;
       if (target < cpu) cpu = Math.max(0, cpu - 1);
       else if (target > cpu) cpu = Math.min(COLS - PADDLE, cpu + 1);
@@ -166,11 +173,13 @@ function createPong() {
       } else {
         // Missed: point to the other side.
         if (nr === 0) cpuScore++; else game.score++;
-        game.message = `You ${game.score} : ${cpuScore} Computer`;
+        game.score2 = cpuScore;
+        game.message = twoPlayer ? `Green ${game.score} : ${cpuScore} Red` : `You ${game.score} : ${cpuScore} Computer`;
         if (game.score >= WIN_SCORE || cpuScore >= WIN_SCORE) {
           game.over = true;
           game.won = game.score > cpuScore;
-          game.message = game.won ? `You win ${game.score} : ${cpuScore}!` : `Computer wins ${cpuScore} : ${game.score}`;
+          if (twoPlayer) game.message = game.won ? `Green wins ${game.score} : ${cpuScore}!` : `Red wins ${cpuScore} : ${game.score}!`;
+          else game.message = game.won ? `You win ${game.score} : ${cpuScore}!` : `Computer wins ${cpuScore} : ${game.score}`;
           ball = null;
           return draw();
         }
