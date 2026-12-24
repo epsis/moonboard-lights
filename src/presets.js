@@ -7,7 +7,7 @@
 // `colour` is the colour option picked in the app: 'mixed', or one of GREEN / BLUE / RED.
 
 import { COLS, ROWS, GREEN, BLUE, RED, emptyFrame } from './moonboard.js?v=6';
-import { CUSTOM_PATTERNS, patternPreset } from './custom.js?v=1';
+import { CUSTOM_PATTERNS, patternPreset } from './custom.js?v=2';
 
 const ALL = [GREEN, BLUE, RED];
 

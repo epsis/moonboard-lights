@@ -3,7 +3,7 @@
 
 import { COLS, ROWS, GREEN, BLUE, RED, emptyFrame } from './moonboard.js?v=6';
 import { getGlyph } from './text.js?v=2';
-import { parsePattern } from './custom.js?v=1';
+import { parsePattern } from './custom.js?v=2';
 import { RAIN, CLEAR_NIGHT } from './designs.js?v=1';
 
 // ---------- Fetching ----------
