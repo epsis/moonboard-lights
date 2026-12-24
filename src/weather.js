@@ -3,6 +3,8 @@
 
 import { COLS, ROWS, GREEN, BLUE, RED, emptyFrame } from './moonboard.js?v=6';
 import { getGlyph } from './text.js?v=2';
+import { parsePattern } from './custom.js?v=1';
+import { RAIN, CLEAR_NIGHT } from './designs.js?v=1';
 
 // ---------- Fetching ----------
 
@@ -153,8 +155,23 @@ function draw(f, shape, col, row, c) {
 }
 
 /** Returns a "next frame" function animating this kind of weather. */
+// Play designed frames in a loop, each for its number of ticks.
+function playDesign(code) {
+  const { frames } = parsePattern(code);
+  let i = 0, left = frames[0].repeat;
+  return () => {
+    const f = frames[i].frame.slice();
+    if (--left <= 0) { i = (i + 1) % frames.length; left = frames[i].repeat; }
+    return f;
+  };
+}
+
 export function createWeatherAnimation(kind) {
   let step = 0;
+
+  // Clear night and rain are Atticus's own designs.
+  if (kind === 'night') return playDesign(CLEAR_NIGHT);
+  if (kind === 'rain') return playDesign(RAIN);
 
   if (kind === 'sun') {
     return () => {
@@ -226,7 +243,7 @@ export function createWeatherAnimation(kind) {
       return f;
     };
   }
-  // Rain and storms: a big blue cloud with drops falling from it, starting one empty row
+  // Storms: a big blue cloud with drops falling from it, starting one empty row
   // below the cloud so the two don't merge. Storms flash red lightning.
   const drops = [];
   return () => {

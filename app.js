@@ -3,7 +3,7 @@ import { Moonboard, COLS, ROWS, emptyFrame, fitFrame, countLit } from './src/moo
 import { PRESETS } from './src/presets.js?v=5';
 import { GAMES } from './src/games.js?v=6';
 import { hostRoom, joinRoom } from './src/link.js?v=2';
-import { fetchWeather, searchPlace, locate, describe, temperatureFrame, createWeatherAnimation, createHumidityAnimation } from './src/weather.js?v=8';
+import { fetchWeather, searchPlace, locate, describe, temperatureFrame, createWeatherAnimation, createHumidityAnimation } from './src/weather.js?v=9';
 import { createTextScroller, createLetterFlasher, isSupported, TEXT_HEIGHT } from './src/text.js?v=2';
 
 const $ = (id) => document.getElementById(id);
