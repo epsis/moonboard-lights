@@ -7,6 +7,7 @@
 // `colour` is the colour option picked in the app: 'mixed', or one of GREEN / BLUE / RED.
 
 import { COLS, ROWS, GREEN, BLUE, RED, emptyFrame } from './moonboard.js?v=6';
+import { CUSTOM_PATTERNS, patternPreset } from './custom.js?v=1';
 
 const ALL = [GREEN, BLUE, RED];
 
@@ -208,3 +209,8 @@ export const PRESETS = [
     },
   },
 ];
+
+// Patterns made in the Pattern Designer go after the built-in ones (see custom.js).
+for (const code of CUSTOM_PATTERNS) {
+  try { PRESETS.push(patternPreset(code)); } catch (e) { console.warn('Skipped a custom pattern:', e.message); }
+}

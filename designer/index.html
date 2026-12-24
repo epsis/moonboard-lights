@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moonboard Lights – Pattern Designer</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #111418; --panel: #1b2027; --line: #2c333d; --text: #e8ecf1; --muted: #9aa4b2;
+  --green: #2ecc71; --blue: #3a8bff; --red: #ff4d4d; --accent: #3a8bff;
+  --wood: #c9a777; --wood-dark: #b08f60;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 15px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--accent); }
+header { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 17px; margin: 0 0 4px; }
+main { max-width: 1100px; margin: 0 auto; padding: 12px 16px 60px; }
+.muted { color: var(--muted); font-size: 14px; }
+button, select, input, textarea { font: inherit; color: var(--text); }
+button { background: #262d37; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+button.on { outline: 2px solid var(--text); outline-offset: 1px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 14px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tabs { display: flex; gap: 8px; margin: 12px 0; }
+.tabs button { flex: 1; padding: 10px; font-weight: 600; }
+
+/* Gallery */
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 10px; }
+.card { background: #151a20; border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 6px; justify-items: center; text-align: center; }
+.card canvas { border-radius: 8px; }
+.card b { font-size: 14px; }
+.card small { color: var(--muted); font-size: 12px; }
+.card button { font-size: 13px; padding: 5px 10px; }
+.group-title { margin: 18px 0 0; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
+/* Editor */
+.editor { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 760px) { .editor { grid-template-columns: minmax(0, 1fr); } }
+.wallbox { display: grid; grid-template-columns: auto auto; gap: 4px; justify-content: center; }
+.wall {
+  --cell: 22px; --gap: 5px; position: relative;
+  display: grid; grid-template-columns: repeat(11, var(--cell)); grid-auto-rows: var(--cell); gap: var(--gap); padding: 12px;
+  background: linear-gradient(160deg, var(--wood), var(--wood-dark)); border-radius: 10px;
+  touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: inset 0 0 30px rgba(0,0,0,.25);
+}
+@media (max-width: 420px) { .wall { --cell: 18px; --gap: 4px; } }
+.wall div { width: var(--cell); height: var(--cell); border-radius: 50%; background: rgba(60,45,30,.35); cursor: pointer; }
+.wall div.ghost1 { box-shadow: inset 0 0 0 3px rgba(46,204,113,.55); }
+.wall div.ghost2 { box-shadow: inset 0 0 0 3px rgba(58,139,255,.6); }
+.wall div.ghost3 { box-shadow: inset 0 0 0 3px rgba(255,77,77,.6); }
+.wall div.c1 { background: var(--green); box-shadow: 0 0 8px 2px var(--green); }
+.wall div.c2 { background: var(--blue); box-shadow: 0 0 8px 2px var(--blue); }
+.wall div.c3 { background: var(--red); box-shadow: 0 0 8px 2px var(--red); }
+.rowlabels { display: grid; grid-auto-rows: var(--cell, 22px); gap: 5px; padding: 12px 0; font-size: 11px; color: var(--muted); text-align: right; }
+.collabels { grid-column: 2; display: grid; grid-template-columns: repeat(11, 22px); gap: 5px; padding: 0 12px; font-size: 11px; color: var(--muted); text-align: center; }
+@media (max-width: 420px) { .rowlabels { grid-auto-rows: 18px; gap: 4px; } .collabels { grid-template-columns: repeat(11, 18px); gap: 4px; } }
+.tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.editor > div { min-width: 0; }
+.swatch { width: 42px; height: 42px; border-radius: 50%; padding: 0; }
+.swatch.g { background: var(--green); } .swatch.b { background: var(--blue); } .swatch.r { background: var(--red); }
+.swatch.x { background: #3a3f47; font-size: 18px; }
+.meter { font-variant-numeric: tabular-nums; }
+.meter .bad { color: var(--red); font-weight: 700; }
+.meter .ok { color: var(--green); }
+.frames { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; }
+.frame-thumb { flex: none; display: grid; gap: 2px; justify-items: center; padding: 4px; border-radius: 8px; border: 2px solid transparent; background: #151a20; cursor: pointer; font-size: 11px; color: var(--muted); }
+.frame-thumb.on { border-color: var(--accent); color: var(--text); }
+.frame-thumb.over { background: #3a1616; }
+textarea { width: 100%; min-height: 160px; background: #0d1014; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 13px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+input[type=number] { width: 64px; background: #0d1014; border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+input[type=text] { background: #0d1014; border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 180px; }
+input[type=range] { accent-color: var(--accent); }
+.msg { font-size: 14px; min-height: 1.4em; }
+.msg.err { color: var(--red); }
+kbd { background: #262d37; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pattern Designer</h1>
+  <span class="muted">for <a href="../">Moonboard Lights</a>. Design here, then send the code to be added to the app.</span>
+</header>
+<main>
+  <div class="tabs">
+    <button data-tab="gallery" class="on">Gallery</button>
+    <button data-tab="editor">Designer</button>
+  </div>
+
+  <!-- Gallery: everything the app can show on the wall, live. -->
+  <section data-panel="gallery">
+    <p class="muted">Every pattern and weather graphic in the app, playing at the app's middle speed. Tap <b>Edit a copy</b> to load one into the designer as a starting point (random patterns are copied as they look right now).</p>
+    <h3 class="group-title">Patterns</h3>
+    <div class="gallery" id="g-patterns"></div>
+    <h3 class="group-title">Weather</h3>
+    <div class="gallery" id="g-weather"></div>
+  </section>
+
+  <!-- Designer -->
+  <section data-panel="editor" hidden>
+    <div class="editor">
+      <div>
+        <div class="wallbox">
+          <div class="rowlabels" id="rowlabels"></div>
+          <div class="wall" id="wall"></div>
+          <div class="collabels" id="collabels"></div>
+        </div>
+        <p class="meter muted" id="meter" style="text-align:center"></p>
+      </div>
+
+      <div class="tools">
+        <div class="panel" style="margin:0">
+          <h2>Paint</h2>
+          <div class="row">
+            <button class="swatch g on" data-paint="1" title="Green"></button>
+            <button class="swatch b" data-paint="2" title="Blue"></button>
+            <button class="swatch r" data-paint="3" title="Red"></button>
+            <button class="swatch x" data-paint="0" title="Eraser">✕</button>
+          </div>
+          <p class="muted">Tap or drag on the wall. Tapping a hold that's already the chosen colour turns it off. Keys: <kbd>1</kbd> green, <kbd>2</kbd> blue, <kbd>3</kbd> red, <kbd>0</kbd> eraser.</p>
+          <div class="row">
+            <button id="shift-up" title="Move everything up">↑</button>
+            <button id="shift-down" title="Move everything down">↓</button>
+            <button id="shift-left" title="Move everything left">←</button>
+            <button id="shift-right" title="Move everything right">→</button>
+            <button id="flip-h">Mirror</button>
+            <button id="clear">Clear frame</button>
+            <label class="muted"><input type="checkbox" id="onion" checked> Show previous frame</label>
+          </div>
+        </div>
+
+        <div class="panel" style="margin:0">
+          <h2>Frames</h2>
+          <div class="frames" id="frames"></div>
+          <div class="row">
+            <button id="add">+ Blank</button>
+            <button id="dup">Duplicate</button>
+            <button id="del">Delete</button>
+            <button id="left">◀ Move</button>
+            <button id="right">Move ▶</button>
+            <label class="muted">Stays up for <input type="number" id="repeat" min="1" max="50" value="1"> ticks</label>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="primary" id="play">▶ Play</button>
+            <label class="muted">Speed <input type="range" id="speed" min="1" max="10" value="6"></label>
+            <span class="muted" id="speed-label"></span>
+          </div>
+        </div>
+
+        <div class="panel" style="margin:0">
+          <h2>Name and code</h2>
+          <div class="row">
+            <input type="text" id="name" placeholder="Pattern name" maxlength="30">
+            <button class="primary" id="copy">Copy code</button>
+            <button id="download">Save as file</button>
+          </div>
+          <p class="muted">Send the copied code (or the file) to Claude to add it to the app's Patterns list. To keep editing a pattern later, paste its code below and tap Load.</p>
+          <textarea id="code" spellcheck="false"></textarea>
+          <div class="row">
+            <button id="load">Load code</button>
+            <button id="new">Start a new pattern</button>
+          </div>
+          <p class="msg" id="msg"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { COLS, ROWS, MAX_HOLDS, MAX_BYTES, emptyFrame, encodeFrame, countLit } from '../src/moonboard.js?v=6';
+import { PRESETS } from '../src/presets.js?v=5';
+import { createWeatherAnimation, temperatureFrame, createHumidityAnimation } from '../src/weather.js?v=8';
+import { parsePattern } from '../src/custom.js?v=1';
+
+const $ = (id) => document.getElementById(id);
+const SPEED_MS = [500, 400, 320, 250, 200, 160, 130, 100, 80, 65]; // same as the app
+const COLOURS = ['', '#2ecc71', '#3a8bff', '#ff4d4d'];
+const LETTER = ['.', 'G', 'B', 'R'];
+const bytesOf = (f) => encodeFrame(f).length;
+const over = (f) => countLit(f) > MAX_HOLDS || bytesOf(f) > MAX_BYTES;
+
+// ---------- Tabs ----------
+document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+function showTab(name) {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('[data-panel]').forEach((p) => p.hidden = p.dataset.panel !== name);
+}
+
+// ---------- Drawing a frame onto a canvas ----------
+function drawThumb(canvas, frame, cell) {
+  const g = canvas.getContext('2d');
+  const pad = cell * 0.6, step = cell * 1.25;
+  canvas.width = Math.round(pad * 2 + step * (COLS - 1) + cell);
+  canvas.height = Math.round(pad * 2 + step * (ROWS - 1) + cell);
+  const grd = g.createLinearGradient(0, 0, canvas.width, canvas.height);
+  grd.addColorStop(0, '#c9a777'); grd.addColorStop(1, '#b08f60');
+  g.fillStyle = grd; g.fillRect(0, 0, canvas.width, canvas.height);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const v = frame[r * COLS + c];
+    const x = pad + c * step + cell / 2, y = pad + (ROWS - 1 - r) * step + cell / 2;
+    g.beginPath(); g.arc(x, y, cell / 2, 0, Math.PI * 2);
+    if (v) { g.shadowColor = COLOURS[v]; g.shadowBlur = cell; g.fillStyle = COLOURS[v]; }
+    else { g.shadowBlur = 0; g.fillStyle = 'rgba(60,45,30,.35)'; }
+    g.fill();
+  }
+  g.shadowBlur = 0;
+}
+
+// ---------- Gallery ----------
+const shows = []; // { canvas, next, ms, last, info, max }
+function addCard(where, title, note, makeNext, ms) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  const canvas = document.createElement('canvas');
+  const b = document.createElement('b'); b.textContent = title;
+  const small = document.createElement('small'); small.textContent = note || '';
+  const info = document.createElement('small');
+  const edit = document.createElement('button'); edit.textContent = 'Edit a copy';
+  edit.onclick = () => copyIntoDesigner(title, makeNext());
+  card.append(canvas, b, small, info, edit);
+  $(where).appendChild(card);
+  shows.push({ canvas, next: makeNext(), ms, last: 0, info, max: [0, 0] });
+}
+for (const p of PRESETS) addCard('g-patterns', p.name, p.description, () => p.create('mixed'), SPEED_MS[5]);
+const WEATHER = [
+  ['sun', 'Clear day'], ['night', 'Clear night'], ['partly', 'Partly cloudy'], ['cloud', 'Cloudy'],
+  ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'],
+];
+for (const [k, label] of WEATHER) addCard('g-weather', label, '', () => createWeatherAnimation(k), 250);
+for (const t of [4, 18, 33]) addCard('g-weather', `Temperature ${t}°`, t <= 10 ? 'Blue: 10° or colder' : t >= 30 ? 'Red: 30° and up' : 'Green: mild', () => () => temperatureFrame(t), 1000);
+addCard('g-weather', 'Humidity 65%', 'H, then the number', () => createHumidityAnimation(65), 250);
+
+function tickGallery(now) {
+  if (!$('g-patterns').closest('[data-panel]').hidden) {
+    for (const s of shows) {
+      if (now - s.last < s.ms) continue;
+      s.last = now;
+      const f = s.next();
+      s.max = [Math.max(s.max[0], countLit(f)), Math.max(s.max[1], bytesOf(f))];
+      drawThumb(s.canvas, f, 7);
+      s.info.textContent = `up to ${s.max[0]} holds · ${s.max[1]} bytes`;
+    }
+  }
+  requestAnimationFrame(tickGallery);
+}
+requestAnimationFrame(tickGallery);
+
+// ---------- Designer state ----------
+const SAVE_KEY = 'moonboard-designer';
+let pat = load() || blankPattern();
+let cur = 0, paint = 1;
+
+function blankPattern() { return { name: '', speed: 6, frames: [{ frame: emptyFrame(), repeat: 1 }] }; }
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!d || !d.frames?.length) return null;
+    return { name: d.name || '', speed: d.speed || 6, frames: d.frames.map((f) => ({ frame: Uint8Array.from(f.frame), repeat: f.repeat || 1 })) };
+  } catch { return null; }
+}
+function save() {
+  localStorage.setItem(SAVE_KEY, JSON.stringify({ name: pat.name, speed: pat.speed, frames: pat.frames.map((f) => ({ frame: [...f.frame], repeat: f.repeat })) }));
+}
+
+// Copy a live pattern: record 48 ticks, merging frames that repeat.
+function copyIntoDesigner(name, next) {
+  stopPlay();
+  const frames = [];
+  for (let i = 0; i < 48; i++) {
+    const f = Uint8Array.from(next());
+    const last = frames[frames.length - 1];
+    if (last && last.frame.every((v, k) => v === f[k]) && last.repeat < 50) last.repeat++;
+    else frames.push({ frame: f, repeat: 1 });
+  }
+  pat = { name: name + ' copy', speed: pat.speed, frames };
+  cur = 0;
+  renderAll();
+  showTab('editor');
+  say(`Loaded ${frames.length} frames from ${name}.`);
+}
+
+// ---------- The big wall ----------
+const cells = [];
+for (let y = 0; y < ROWS; y++) for (let c = 0; c < COLS; c++) {
+  const d = document.createElement('div');
+  d.dataset.i = (ROWS - 1 - y) * COLS + c; // top of the wall first
+  cells.push(d);
+  $('wall').appendChild(d);
+}
+for (let y = ROWS; y >= 1; y--) { const s = document.createElement('span'); s.textContent = y; $('rowlabels').appendChild(s); }
+for (const ch of 'ABCDEFGHIJK') { const s = document.createElement('span'); s.textContent = ch; $('collabels').appendChild(s); }
+
+let painting = null; // the value being painted during a drag
+$('wall').addEventListener('pointerdown', (e) => {
+  const d = e.target.closest('.wall div'); if (!d) return;
+  e.preventDefault();
+  const i = Number(d.dataset.i), f = pat.frames[cur].frame;
+  painting = f[i] === paint ? 0 : paint;
+  setHold(i);
+});
+$('wall').addEventListener('pointermove', (e) => {
+  if (painting === null) return;
+  const d = document.elementFromPoint(e.clientX, e.clientY);
+  if (d && d.parentElement === $('wall')) setHold(Number(d.dataset.i));
+});
+addEventListener('pointerup', () => { if (painting !== null) { painting = null; save(); renderFrames(); renderCode(); } });
+function setHold(i) {
+  const f = pat.frames[cur].frame;
+  if (f[i] === painting) return;
+  f[i] = painting;
+  renderWall();
+}
+
+function renderWall(frame = pat.frames[cur].frame, ghost = $('onion').checked && !playing && cur > 0 ? pat.frames[cur - 1].frame : null) {
+  for (const d of cells) {
+    const i = Number(d.dataset.i), v = frame[i];
+    d.className = v ? 'c' + v : ghost && ghost[i] ? 'ghost' + ghost[i] : '';
+  }
+  const holds = countLit(frame), bytes = bytesOf(frame);
+  const cls = (bad) => bad ? 'bad' : 'ok';
+  $('meter').innerHTML = `<span class="${cls(holds > MAX_HOLDS)}">${holds} / ${MAX_HOLDS} holds</span> · <span class="${cls(bytes > MAX_BYTES)}">${bytes} / ${MAX_BYTES} bytes</span>` +
+    (holds > MAX_HOLDS || bytes > MAX_BYTES ? '<br><span class="bad">Too much for one message: the board would crash, so the app trims it.</span>' : '');
+}
+
+function renderFrames() {
+  const box = $('frames');
+  box.textContent = '';
+  pat.frames.forEach((fr, k) => {
+    const t = document.createElement('div');
+    t.className = 'frame-thumb' + (k === cur ? ' on' : '') + (over(fr.frame) ? ' over' : '');
+    const c = document.createElement('canvas');
+    drawThumb(c, fr.frame, 3);
+    const label = document.createElement('span');
+    label.textContent = `${k + 1}${fr.repeat > 1 ? ' ×' + fr.repeat : ''}`;
+    t.append(c, label);
+    t.onclick = () => { stopPlay(); cur = k; renderAll(); };
+    box.appendChild(t);
+  });
+  $('repeat').value = pat.frames[cur].repeat;
+}
+
+function toCode() {
+  const lines = [`pattern: ${pat.name || 'My pattern'}`];
+  for (const fr of pat.frames) {
+    lines.push(fr.repeat > 1 ? `frame x${fr.repeat}` : 'frame');
+    for (let r = ROWS - 1; r >= 0; r--) {
+      let s = '';
+      for (let c = 0; c < COLS; c++) s += LETTER[fr.frame[r * COLS + c]];
+      lines.push(s);
+    }
+  }
+  return lines.join('\n');
+}
+function renderCode() { $('code').value = toCode(); }
+function renderAll() {
+  $('name').value = pat.name;
+  $('speed').value = pat.speed;
+  $('speed-label').textContent = `${SPEED_MS[pat.speed - 1]} ms per tick`;
+  renderWall(); renderFrames(); renderCode(); save();
+}
+function say(text, err = false) { $('msg').textContent = text; $('msg').className = 'msg' + (err ? ' err' : ''); }
+
+// ---------- Tools ----------
+document.querySelectorAll('[data-paint]').forEach((b) => b.onclick = () => setPaint(Number(b.dataset.paint)));
+function setPaint(v) {
+  paint = v;
+  document.querySelectorAll('[data-paint]').forEach((b) => b.classList.toggle('on', Number(b.dataset.paint) === v));
+}
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input, textarea')) return;
+  if ('0123'.includes(e.key)) setPaint(Number(e.key));
+});
+function edit(fn) { stopPlay(); fn(); renderAll(); }
+function shift(dc, dr) {
+  edit(() => {
+    const f = pat.frames[cur].frame, g = emptyFrame();
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const nc = c + dc, nr = r + dr;
+      if (nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS) g[nr * COLS + nc] = f[r * COLS + c];
+    }
+    pat.frames[cur].frame = g;
+  });
+}
+$('shift-up').onclick = () => shift(0, 1);
+$('shift-down').onclick = () => shift(0, -1);
+$('shift-left').onclick = () => shift(-1, 0);
+$('shift-right').onclick = () => shift(1, 0);
+$('flip-h').onclick = () => edit(() => {
+  const f = pat.frames[cur].frame, g = emptyFrame();
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) g[r * COLS + (COLS - 1 - c)] = f[r * COLS + c];
+  pat.frames[cur].frame = g;
+});
+$('clear').onclick = () => edit(() => { pat.frames[cur].frame = emptyFrame(); });
+$('onion').onchange = () => renderWall();
+$('add').onclick = () => edit(() => { pat.frames.splice(cur + 1, 0, { frame: emptyFrame(), repeat: 1 }); cur++; });
+$('dup').onclick = () => edit(() => { const fr = pat.frames[cur]; pat.frames.splice(cur + 1, 0, { frame: fr.frame.slice(), repeat: fr.repeat }); cur++; });
+$('del').onclick = () => edit(() => {
+  if (pat.frames.length === 1) { pat.frames[0].frame = emptyFrame(); return; }
+  pat.frames.splice(cur, 1); cur = Math.min(cur, pat.frames.length - 1);
+});
+$('left').onclick = () => edit(() => { if (cur > 0) { [pat.frames[cur - 1], pat.frames[cur]] = [pat.frames[cur], pat.frames[cur - 1]]; cur--; } });
+$('right').onclick = () => edit(() => { if (cur < pat.frames.length - 1) { [pat.frames[cur + 1], pat.frames[cur]] = [pat.frames[cur], pat.frames[cur + 1]]; cur++; } });
+$('repeat').onchange = (e) => edit(() => { pat.frames[cur].repeat = Math.max(1, Math.min(50, Number(e.target.value) || 1)); });
+$('speed').oninput = (e) => { pat.speed = Number(e.target.value); $('speed-label').textContent = `${SPEED_MS[pat.speed - 1]} ms per tick`; save(); };
+$('name').oninput = (e) => { pat.name = e.target.value; renderCode(); save(); };
+
+// ---------- Play preview ----------
+let playing = false, playTimer = null;
+$('play').onclick = () => playing ? stopPlay() : startPlay();
+function startPlay() {
+  playing = true;
+  $('play').textContent = '■ Stop';
+  let k = 0, left = pat.frames[0].repeat;
+  const tick = () => {
+    renderWall(pat.frames[k].frame, null);
+    if (--left <= 0) { k = (k + 1) % pat.frames.length; left = pat.frames[k].repeat; }
+    playTimer = setTimeout(tick, SPEED_MS[pat.speed - 1]);
+  };
+  tick();
+}
+function stopPlay() {
+  if (!playing) return;
+  playing = false; clearTimeout(playTimer);
+  $('play').textContent = '▶ Play';
+  renderWall();
+}
+
+// ---------- Code in and out ----------
+$('copy').onclick = async () => {
+  const bad = pat.frames.map((f, k) => over(f.frame) ? k + 1 : 0).filter(Boolean);
+  try { await navigator.clipboard.writeText(toCode()); say('Copied. Paste it into your message to Claude.' + (bad.length ? ` Frames ${bad.join(', ')} are over the limit and will be trimmed.` : '')); }
+  catch { $('code').select(); say('Select-all is on: copy the code from the box.'); }
+};
+$('download').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([toCode() + '\n'], { type: 'text/plain' }));
+  a.download = (pat.name || 'my-pattern').replace(/[^\w-]+/g, '-') + '.txt';
+  a.click();
+};
+$('load').onclick = () => {
+  try {
+    const p = parsePattern($('code').value);
+    stopPlay();
+    pat = { name: p.name, speed: pat.speed, frames: p.frames };
+    cur = 0; renderAll();
+    say(`Loaded "${p.name}" with ${p.frames.length} frames.`);
+  } catch (e) { say(e.message, true); }
+};
+$('new').onclick = () => { if (confirm('Start a new pattern? The current one will be cleared.')) { stopPlay(); pat = blankPattern(); cur = 0; renderAll(); say(''); } };
+
+renderAll();
+</script>
+</body>

@@ -9,6 +9,7 @@ Work in progress. **Try it: https://epsis.github.io/moonboard-lights/**
 - A **Text** tab that scrolls your message across the wall, or shows it one letter at a time.
 - Playable **Snake**, **Pong** (against an easy, medium or hard computer, two players on one phone, or two phones linked with a room code, even on two different boards) and **Stack Drop** (a falling-block puzzle in a 4-wide well) on the wall, steered with on-screen arrows or by swiping.
 - A live preview of the wall, which also works without a board.
+- `designer/` is the Pattern Designer: a gallery of every pattern and weather graphic, and an 11×18 grid editor that exports pattern code. Paste that code into `CUSTOM_PATTERNS` in `src/custom.js` to add it to the app.
 - `speed-test/` holds the page used to measure the board's limits.
 
 ## What the official controller can do
